@@ -111,7 +111,7 @@
                   <div v-else>({{ $t('access.unauthorised') }})</div>
                 </q-item-label>
                 <q-item-label v-else-if="interlock.access === true" caption>
-                  {{ $t('access.authorised') }}
+                  {{ grantText(interlock) }}
                 </q-item-label>
                 <q-item-label v-else caption>
                   {{ $t('access.unauthorised') }}
@@ -130,6 +130,8 @@
 import { mapActions, mapGetters } from 'vuex';
 import RefreshDataDialog from '@components/RefreshDataDialog.vue';
 import icons from '@icons';
+import { formatDate } from '@mixins/formatMixin';
+import { grantCaption } from '../utils/interlockAccess';
 
 export default {
   name: 'AccessList',
@@ -181,6 +183,12 @@ export default {
   },
   methods: {
     ...mapActions('profile', ['getAccess']),
+    grantText(interlock) {
+      const { key, params } = grantCaption(interlock, (date) =>
+        formatDate(date, false)
+      );
+      return this.$t(key, params);
+    },
     /**
      * this method returns a specific user's access permissions
      */

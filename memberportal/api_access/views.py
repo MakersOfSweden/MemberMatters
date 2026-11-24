@@ -157,7 +157,10 @@ class AuthoriseInterlock(APIView):
         member = User.objects.get(pk=user_id)
         interlock = Interlock.objects.get(pk=interlock_id)
 
-        member.profile.interlocks.add(interlock)
+        # An existing grant is kept as it is, along with who made it.
+        member.profile.interlocks.add(
+            interlock, through_defaults={"granted_by": request.user}
+        )
         interlock.sync()
 
         return Response()

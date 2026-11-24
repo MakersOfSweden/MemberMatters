@@ -584,3 +584,47 @@ class InterlockLog(ExportModelOperationsMixin("interlock-log"), models.Model):
             )
 
             return True
+
+
+class InterlockAccessGrant(
+    ExportModelOperationsMixin("interlock-access-grant"), models.Model
+):
+    """A member's access to an interlock: the through model of Profile.interlocks.
+
+    Records who granted it and when. Rows that predate this model were copied
+    over by a data migration, so their granter and date are unknown (null).
+    """
+
+    profile = models.ForeignKey(
+        "profile.Profile", on_delete=models.CASCADE, related_name="interlock_grants"
+    )
+    interlock = models.ForeignKey(
+        Interlock, on_delete=models.CASCADE, related_name="access_grants"
+    )
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="interlock_grants_given",
+    )
+    granted_date = models.DateTimeField(default=timezone.now, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "interlock"], name="unique_interlock_access_grant"
+            )
+        ]
+
+    @property
+    def granted_by_name(self):
+        if self.granted_by is None:
+            return None
+        # A superuser made with createsuperuser has no Profile.
+        profile = getattr(self.granted_by, "profile", None)
+        return profile.get_full_name() if profile else self.granted_by.email
+
+    def __str__(self):
+        granter = self.granted_by.email if self.granted_by else "system"
+        return f"{self.profile} → {self.interlock.name} (by {granter})"

@@ -1,10 +1,14 @@
 """Granting, revoking and reporting a member's interlock access."""
 
+import datetime
+
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
-from access.models import Interlock
-from tests.factories import InterlockFactory, ProfileFactory
+from access.models import Interlock, InterlockAccessGrant
+from profile.models import User
+from tests.factories import InterlockFactory, ProfileFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -69,6 +73,116 @@ class TestAdminGrantsAndRevokes:
         admin_client.put(revoke_url(revoked, member))
 
         assert list(member.interlocks.all()) == [kept]
+
+
+class TestGrantHistory:
+    """Who granted a member access to an interlock, and when."""
+
+    def test_a_grant_records_who_made_it_and_when(self, admin_client, admin_member):
+        interlock = InterlockFactory()
+        member = ProfileFactory()
+        before = timezone.now()
+
+        admin_client.put(authorise_url(interlock, member))
+
+        grant = InterlockAccessGrant.objects.get(profile=member, interlock=interlock)
+        assert grant.granted_by == admin_member.user
+        assert before <= grant.granted_date <= timezone.now()
+
+    def test_granting_again_keeps_the_original_record(self, admin_client):
+        interlock = InterlockFactory()
+        member = ProfileFactory()
+        first_admin = UserFactory()
+        member.interlocks.add(interlock, through_defaults={"granted_by": first_admin})
+
+        admin_client.put(authorise_url(interlock, member))
+
+        grant = InterlockAccessGrant.objects.get(profile=member, interlock=interlock)
+        assert grant.granted_by == first_admin
+
+    def test_default_access_records_no_granter(self, admin_client):
+        interlock = InterlockFactory(all_members=False)
+        member = ProfileFactory()
+
+        TestDefaultAccess().put_interlock(admin_client, interlock, defaultAccess=True)
+
+        grant = InterlockAccessGrant.objects.get(profile=member, interlock=interlock)
+        assert grant.granted_by is None
+
+    def test_a_removed_granter_leaves_the_grant_in_place(self, admin_client):
+        interlock = InterlockFactory()
+        member = ProfileFactory()
+        granter = UserFactory()
+        member.interlocks.add(interlock, through_defaults={"granted_by": granter})
+
+        granter.delete()
+
+        grant = InterlockAccessGrant.objects.get(profile=member, interlock=interlock)
+        assert grant.granted_by is None
+
+    def test_the_access_screen_shows_who_granted_it_and_when(self, admin_client):
+        interlock = InterlockFactory()
+        member = ProfileFactory()
+        granter = ProfileFactory(first_name="Grace", last_name="Hopper")
+        member.interlocks.add(
+            interlock,
+            through_defaults={
+                "granted_by": granter.user,
+                "granted_date": datetime.datetime(
+                    2026, 3, 1, 9, 30, tzinfo=datetime.timezone.utc
+                ),
+            },
+        )
+
+        response = admin_client.get(reverse("MemberAccess", args=[member.user.id]))
+
+        (entry,) = response.json()["interlocks"]
+        assert entry["grantedBy"] == "Grace Hopper"
+        assert entry["grantedDate"] == "2026-03-01T09:30:00.000Z"
+
+    def test_a_grant_with_no_history_shows_none(self, admin_client):
+        interlock = InterlockFactory()
+        member = ProfileFactory()
+        member.interlocks.add(interlock, through_defaults={"granted_date": None})
+
+        response = admin_client.get(reverse("MemberAccess", args=[member.user.id]))
+
+        (entry,) = response.json()["interlocks"]
+        assert entry["grantedBy"] is None
+        assert entry["grantedDate"] is None
+
+    def test_an_interlock_without_access_has_no_history(self, admin_client):
+        InterlockFactory()
+        member = ProfileFactory()
+
+        response = admin_client.get(reverse("MemberAccess", args=[member.user.id]))
+
+        (entry,) = response.json()["interlocks"]
+        assert entry["access"] is False
+        assert entry["grantedBy"] is None
+        assert entry["grantedDate"] is None
+
+    def test_a_granter_without_a_profile_is_named_by_email(self):
+        # createsuperuser makes a User with no Profile.
+        granter = User.objects.create_superuser("root@example.com", "pw")
+        grant = InterlockAccessGrant(
+            profile=ProfileFactory(), interlock=InterlockFactory(), granted_by=granter
+        )
+
+        assert grant.granted_by_name == "root@example.com"
+
+    def test_a_grant_reads_as_who_got_what_from_whom(self):
+        member = ProfileFactory(first_name="Ada", last_name="Lovelace")
+        interlock = InterlockFactory(name="Lathe")
+        granter = UserFactory(email="admin@example.com")
+
+        given = InterlockAccessGrant(
+            profile=member, interlock=interlock, granted_by=granter
+        )
+        legacy = InterlockAccessGrant(profile=member, interlock=interlock)
+
+        assert str(given) == f"{member} → Lathe (by admin@example.com)"
+        assert str(legacy) == f"{member} → Lathe (by system)"
 
 
 class TestMembersCannotGrantOrRevoke:

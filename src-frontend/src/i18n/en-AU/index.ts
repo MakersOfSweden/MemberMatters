@@ -259,6 +259,8 @@ export default {
     authorised: 'Authorised',
     unauthorised: 'Unauthorised',
     maintenance: 'Maintenance Lockout',
+    grantedBy: 'Granted by {name}',
+    grantedByOn: 'Granted by {name} on {date}',
     door: 'Door | Doors',
     interlock: 'Interlock | Interlocks',
     memberbucksDevice: 'Spacebucks | Spacebucks',
