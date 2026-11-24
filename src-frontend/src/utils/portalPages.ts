@@ -31,6 +31,7 @@ export function portalPages(
         page.to &&
         page.loggedIn &&
         !page.admin &&
+        !page.permission &&
         !page.hiddenMenu &&
         page.name !== 'logout' &&
         routeParams(page.to).every((param) => page.defaultParams?.[param])

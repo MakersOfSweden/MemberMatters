@@ -1,16 +1,32 @@
 from access.models import (
     Doors,
     Interlock,
+    InterlockAccessGrant,
     MemberbucksDevice,
     HasExternalAccessControlAPIKey,
 )
-from profile.models import User
+from profile.models import Profile, User
 import api_access.metrics as metrics
+from api_access.permissions import IsAnyInterlockTrainer, IsInterlockTrainer
 
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from constance import config
+
+
+def _caller_level(request, interlock):
+    """How far up the interlock's roles the caller sits (see ROLE_LEVELS)."""
+    if request.user.is_staff:
+        return InterlockAccessGrant.LEVEL_STAFF
+    grant = InterlockAccessGrant.objects.filter(
+        profile__user=request.user, interlock=interlock
+    ).first()
+    return grant.role_level if grant else InterlockAccessGrant.LEVEL_NONE
 
 
 class AccessSystemStatus(APIView):
@@ -149,18 +165,26 @@ class AuthoriseDoor(APIView):
 class AuthoriseInterlock(APIView):
     """
     put: This method authorises a member to access an interlock.
+    Admins, and trainers on that interlock, may do this.
     """
 
-    permission_classes = (permissions.IsAdminUser,)
+    permission_classes = (permissions.IsAdminUser | IsInterlockTrainer,)
 
     def put(self, request, interlock_id, user_id):
-        member = User.objects.get(pk=user_id)
-        interlock = Interlock.objects.get(pk=interlock_id)
+        profile = get_object_or_404(Profile, user_id=user_id)
+        interlock = get_object_or_404(Interlock, pk=interlock_id)
 
-        # An existing grant is kept as it is, along with who made it.
-        member.profile.interlocks.add(
-            interlock, through_defaults={"granted_by": request.user}
-        )
+        # An existing grant is kept as it is, along with who made it and, for a
+        # trainer, their role.
+        try:
+            with transaction.atomic():
+                profile.interlocks.add(
+                    interlock, through_defaults={"granted_by": request.user}
+                )
+        except IntegrityError:
+            # Another request granted the same access between add()'s check and
+            # its insert (a custom through model can't ignore the duplicate).
+            pass
         interlock.sync()
 
         return Response()
@@ -185,19 +209,153 @@ class RevokeDoor(APIView):
 
 class RevokeInterlock(APIView):
     """
-    post: This method revokes a member's access to an interlock.
+    put: This method revokes a member's access to an interlock.
+    Admins may revoke anyone's; trainers on that interlock may revoke plain
+    user access, but not a trainer's.
+    """
+
+    permission_classes = (permissions.IsAdminUser | IsInterlockTrainer,)
+
+    def put(self, request, interlock_id, user_id):
+        profile = get_object_or_404(Profile, user_id=user_id)
+        interlock = get_object_or_404(Interlock, pk=interlock_id)
+
+        grant = InterlockAccessGrant.objects.filter(
+            profile=profile, interlock=interlock
+        ).first()
+        if grant is None:
+            return Response()
+
+        if _caller_level(request, interlock) <= grant.role_level:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        # Through the relation, so it sends m2m_changed like any access change.
+        profile.interlocks.remove(interlock)
+        interlock.sync()
+
+        return Response()
+
+
+class AssignInterlockTrainer(APIView):
+    """
+    put: Makes a member a trainer on an interlock, granting them access to it
+    if they didn't have it.
     """
 
     permission_classes = (permissions.IsAdminUser,)
 
     def put(self, request, interlock_id, user_id):
-        member = User.objects.get(pk=user_id)
-        interlock = Interlock.objects.get(pk=interlock_id)
+        profile = get_object_or_404(Profile, user_id=user_id)
+        interlock = get_object_or_404(Interlock, pk=interlock_id)
 
-        member.profile.interlocks.remove(interlock)
+        grant, created = InterlockAccessGrant.objects.get_or_create(
+            profile=profile,
+            interlock=interlock,
+            defaults={
+                "granted_by": request.user,
+                "role": InterlockAccessGrant.ROLE_TRAINER,
+            },
+        )
+        if grant.role != InterlockAccessGrant.ROLE_TRAINER:
+            grant.role = InterlockAccessGrant.ROLE_TRAINER
+            grant.granted_by = request.user
+            grant.granted_date = timezone.now()
+            grant.save(update_fields=["role", "granted_by", "granted_date"])
+
         interlock.sync()
+        return Response()
+
+
+class RevokeInterlockTrainer(APIView):
+    """
+    put: Stops a member being a trainer on an interlock. They keep plain access
+    to it; revoke that separately.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def put(self, request, interlock_id, user_id):
+        profile = get_object_or_404(Profile, user_id=user_id)
+        interlock = get_object_or_404(Interlock, pk=interlock_id)
+
+        InterlockAccessGrant.objects.filter(
+            profile=profile,
+            interlock=interlock,
+            role=InterlockAccessGrant.ROLE_TRAINER,
+        ).update(
+            role=InterlockAccessGrant.ROLE_USER,
+            granted_by=request.user,
+            granted_date=timezone.now(),
+        )
 
         return Response()
+
+
+class ManagedInterlocks(APIView):
+    """
+    get: The interlocks the caller is a trainer on, with who may use each.
+    """
+
+    def get(self, request):
+        trained = InterlockAccessGrant.trainer_grants_for(request.user).select_related(
+            "interlock"
+        )
+
+        result = []
+        for mine in trained:
+            grants = (
+                InterlockAccessGrant.objects.filter(interlock=mine.interlock)
+                .select_related("profile__user", "granted_by__profile")
+                .order_by(F("granted_date").asc(nulls_first=True), "id")
+            )
+            result.append(
+                {
+                    "id": mine.interlock.id,
+                    "name": mine.interlock.name,
+                    "users": [
+                        g.get_object()
+                        for g in grants
+                        if g.role == InterlockAccessGrant.ROLE_USER
+                    ],
+                    "trainers": [
+                        g.get_object()
+                        for g in grants
+                        if g.role == InterlockAccessGrant.ROLE_TRAINER
+                    ],
+                }
+            )
+
+        return Response(result)
+
+
+class MemberSearch(APIView):
+    """
+    get: Members whose name or email contains ?q= (two characters or more), for
+    admins and trainers picking who to grant access to.
+    """
+
+    permission_classes = (permissions.IsAdminUser | IsAnyInterlockTrainer,)
+
+    def get(self, request):
+        q = request.GET.get("q", "").strip()
+        if len(q) < 2:
+            return Response([])
+
+        profiles = (
+            Profile.objects.filter(
+                Q(first_name__icontains=q)
+                | Q(last_name__icontains=q)
+                | Q(user__email__icontains=q)
+            )
+            .select_related("user")
+            .order_by("first_name", "last_name", "id")[:20]
+        )
+        return Response(
+            [
+                {"id": p.user.id, "name": p.get_full_name(), "email": p.user.email}
+                for p in profiles
+            ]
+        )
 
 
 class RebootInterlock(APIView):

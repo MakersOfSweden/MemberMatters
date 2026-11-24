@@ -23,6 +23,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .models import Kiosk, SiteSession, EmailVerificationToken, DashboardCard
+from access.models import InterlockAccessGrant
 from services.discord import post_kiosk_swipe_to_discord
 from services.slack import post_kiosk_swipe_to_slack
 from services.captcha import verify_captcha, captcha_enabled
@@ -525,7 +526,12 @@ class ProfileDetail(generics.GenericAPIView):
                 "subscriptionState": p.subscription_status,
                 "billingMethod": p.billing_method,
             },
-            "permissions": {"staff": user.is_staff},
+            "permissions": {
+                "staff": user.is_staff,
+                "interlockTrainer": InterlockAccessGrant.trainer_grants_for(
+                    user
+                ).exists(),
+            },
         }
 
         return Response(response)

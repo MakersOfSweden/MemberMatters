@@ -43,6 +43,7 @@ export default {
     billing: 'Betalmetod',
     profile: 'Profil',
     checkAccess: 'Åtkomsträttigheter',
+    manageInterlocks: 'Hantera lås',
     memberbucks: 'Spacebucks',
     membershipPlan: 'Medlemskapsplan',
 
@@ -244,6 +245,17 @@ export default {
     maintenance: 'Underhåll pågår',
     grantedBy: 'Beviljad av {name}',
     grantedByOn: 'Beviljad av {name} den {date}',
+    roleTrainer: 'Instruktör',
+    trainerPanelDesc:
+      'Som instruktör kan du ge och ta bort medlemmars åtkomst till låsen nedan.',
+    noManagedInterlocks: 'Du är inte instruktör för något lås.',
+    authorisedMembers: 'Behöriga medlemmar',
+    noMembersWithAccess: 'Inga medlemmar har fått åtkomst ännu.',
+    searchMembers: 'Sök medlemmar',
+    typeToSearchMembers:
+      'Skriv minst två tecken av ett namn eller en e-postadress',
+    grantAccess: 'Ge åtkomst',
+    revokeAccess: 'Ta bort åtkomst',
     door: 'Dörr | Dörrar',
     interlock: 'Lås | Lås',
     memberbucksDevice: 'Spacebucks | Spacebucks',

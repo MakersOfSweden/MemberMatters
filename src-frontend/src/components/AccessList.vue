@@ -111,6 +111,12 @@
                   <div v-else>({{ $t('access.unauthorised') }})</div>
                 </q-item-label>
                 <q-item-label v-else-if="interlock.access === true" caption>
+                  <q-badge
+                    v-if="interlock.role === 'trainer'"
+                    color="blue"
+                    class="q-mr-xs"
+                    >{{ $t('access.roleTrainer') }}</q-badge
+                  >
                   {{ grantText(interlock) }}
                 </q-item-label>
                 <q-item-label v-else caption>

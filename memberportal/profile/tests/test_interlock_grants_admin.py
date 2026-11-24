@@ -45,6 +45,7 @@ def test_grants_can_be_listed_and_added_on_their_own_admin_page(superuser_client
         {
             "profile": member.pk,
             "interlock": lathe.pk,
+            "role": InterlockAccessGrant.ROLE_USER,
             "granted_date_0": "2026-03-01",
             "granted_date_1": "09:30:00",
         },

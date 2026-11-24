@@ -33,6 +33,26 @@ urlpatterns = [
         name="RevokeInterlock",
     ),
     path(
+        "api/access/interlocks/<int:interlock_id>/assign-trainer/<int:user_id>/",
+        views.AssignInterlockTrainer.as_view(),
+        name="AssignInterlockTrainer",
+    ),
+    path(
+        "api/access/interlocks/<int:interlock_id>/revoke-trainer/<int:user_id>/",
+        views.RevokeInterlockTrainer.as_view(),
+        name="RevokeInterlockTrainer",
+    ),
+    path(
+        "api/access/interlocks/managed/",
+        views.ManagedInterlocks.as_view(),
+        name="ManagedInterlocks",
+    ),
+    path(
+        "api/access/members/search/",
+        views.MemberSearch.as_view(),
+        name="MemberSearch",
+    ),
+    path(
         "api/access/interlocks/<int:interlock_id>/reboot/",
         views.RebootInterlock.as_view(),
         name="RebootInterlock",

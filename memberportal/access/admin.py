@@ -30,8 +30,8 @@ class InterlockAdmin(admin.ModelAdmin):
 
 @admin.register(InterlockAccessGrant)
 class InterlockAccessGrantAdmin(admin.ModelAdmin):
-    list_display = ("profile", "interlock", "granted_by", "granted_date")
-    list_filter = ("interlock",)
+    list_display = ("profile", "interlock", "role", "granted_by", "granted_date")
+    list_filter = ("role", "interlock")
     search_fields = (
         "profile__first_name",
         "profile__last_name",
