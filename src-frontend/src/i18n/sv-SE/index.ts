@@ -774,6 +774,14 @@ export default {
     ipAddress: 'Lås IP Address',
     inProgress: 'Pågår',
     finished: 'Färdig',
+    create: 'Lägg till lås',
+    createSuccess: 'Låset har lagts till.',
+    createFail: 'Det gick inte att lägga till låset.',
+    serialNumber: 'Enhetens serienummer',
+    serialNumberEditHint:
+      'Serienumret som enheten ansluter med. Tomt om ingen enhet är monterad än.',
+    serialNumberHint:
+      'Valfritt. Då använder enheten det här låset när den ansluter första gången.',
   },
   'memberbucks-devices': {
     nodata: 'Det finns inga spacebucks-enheter i systemet.',

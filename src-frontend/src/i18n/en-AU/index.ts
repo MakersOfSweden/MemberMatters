@@ -788,6 +788,14 @@ export default {
     ipAddress: 'Interlock IP Address',
     inProgress: 'In Progress',
     finished: 'Finished',
+    create: 'Add Interlock',
+    createSuccess: 'Interlock added.',
+    createFail: 'Failed to add the interlock.',
+    serialNumber: 'Device Serial Number',
+    serialNumberEditHint:
+      'The serial number the device connects with. Blank if no device is fitted yet.',
+    serialNumberHint:
+      'Optional. With it, the device uses this interlock when it first connects.',
   },
   'memberbucks-devices': {
     nodata: 'There are no spacebucks devices in the system.',
