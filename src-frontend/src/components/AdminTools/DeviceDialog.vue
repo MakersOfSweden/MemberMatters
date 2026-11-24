@@ -70,6 +70,25 @@
                   </template>
                 </q-input>
 
+                <q-input
+                  v-if="deviceType === 'interlocks'"
+                  v-model="device.serialNumber"
+                  outlined
+                  maxlength="50"
+                  :label="$t('interlocks.serialNumber')"
+                  :hint="$t('interlocks.serialNumberEditHint')"
+                  :debounce="debounceLength"
+                  @update:model-value="saveChange('serialNumber')"
+                >
+                  <template v-slot:append>
+                    <saved-notification
+                      :success="saved.serialNumber"
+                      show-text
+                      :error="saved.error"
+                    />
+                  </template>
+                </q-input>
+
                 <div class="column">
                   <div class="row items-center">
                     <q-checkbox
@@ -345,6 +364,7 @@ export default {
         name: false,
         description: false,
         ipAddress: false,
+        serialNumber: false,
         defaultAccess: false,
         maintenanceLockout: false,
         playThemeOnSwipe: false,
