@@ -1,0 +1,246 @@
+<template>
+  <div class="full-width" style="max-width: 800px">
+    <p class="text-body1">{{ $t('access.trainerPanelDesc') }}</p>
+
+    <p v-if="loaded && !managedInterlocks.length" class="text-grey-7">
+      {{ $t('access.noManagedInterlocks') }}
+    </p>
+
+    <q-expansion-item
+      v-for="interlock in managedInterlocks"
+      :key="interlock.id"
+      bordered
+      default-opened
+      class="q-mb-md rounded-borders"
+    >
+      <template v-slot:header>
+        <q-item-section>
+          <q-item-label>{{ interlock.name }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-badge color="blue">{{ $t('access.roleTrainer') }}</q-badge>
+        </q-item-section>
+      </template>
+
+      <q-card>
+        <q-card-section>
+          <div class="row items-center q-mb-sm">
+            <div class="text-subtitle2 col">
+              {{ $t('access.authorisedMembers') }}
+            </div>
+            <q-btn
+              flat
+              dense
+              color="positive"
+              :icon="icons.addAlternative"
+              :label="$t('access.grantAccess')"
+              @click="openGrant(interlock)"
+            />
+          </div>
+          <q-list bordered separator>
+            <q-item
+              v-if="!interlock.users.length && !interlock.trainers.length"
+            >
+              <q-item-section class="text-grey-6 text-caption">
+                {{ $t('access.noMembersWithAccess') }}
+              </q-item-section>
+            </q-item>
+            <q-item v-for="u in interlock.users" :key="'user-' + u.userId">
+              <q-item-section avatar>
+                <q-icon :name="icons.profile" color="positive" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ u.name }}</q-item-label>
+                <q-item-label caption>{{ grantText(u) }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-btn
+                  flat
+                  dense
+                  round
+                  :icon="icons.revokeAccess"
+                  color="negative"
+                  @click="revokeAccess(interlock, u)"
+                >
+                  <q-tooltip>{{ $t('access.revokeAccess') }}</q-tooltip>
+                </q-btn>
+              </q-item-section>
+            </q-item>
+            <!-- Trainers can use the interlock too. They are listed without a
+                 revoke button because only an admin can remove a trainer. -->
+            <q-item
+              v-for="t in interlock.trainers"
+              :key="'trainer-' + t.userId"
+            >
+              <q-item-section avatar>
+                <q-icon :name="icons.profile" color="positive" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ t.name }}</q-item-label>
+                <q-item-label caption>{{ grantText(t) }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-badge color="blue">{{ $t('access.roleTrainer') }}</q-badge>
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </q-card-section>
+      </q-card>
+    </q-expansion-item>
+
+    <q-dialog v-model="grantDialog">
+      <q-card style="min-width: 350px">
+        <q-card-section class="row items-center">
+          <div class="text-h6">{{ $t('access.grantAccess') }}</div>
+          <q-space />
+          <q-btn :icon="icons.close" flat round dense v-close-popup />
+        </q-card-section>
+
+        <q-card-section>
+          <q-select
+            v-model="selectedMember"
+            use-input
+            clearable
+            outlined
+            :label="$t('access.searchMembers')"
+            :options="memberOptions"
+            option-label="name"
+            option-value="id"
+            @filter="searchMembers"
+          >
+            <template v-slot:option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>
+                  <q-item-label>{{ scope.opt.name }}</q-item-label>
+                  <q-item-label caption>{{ scope.opt.email }}</q-item-label>
+                </q-item-section>
+              </q-item>
+            </template>
+            <template v-slot:no-option>
+              <q-item>
+                <q-item-section class="text-grey">
+                  {{ $t('access.typeToSearchMembers') }}
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
+        </q-card-section>
+
+        <q-card-actions align="right">
+          <q-btn flat :label="$t('button.cancel')" v-close-popup />
+          <q-btn
+            :label="$t('access.grantAccess')"
+            color="primary"
+            :disable="!selectedMember"
+            @click="confirmGrant"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </div>
+</template>
+
+<script>
+import icons from '@icons';
+import { formatDate } from '@mixins/formatMixin';
+import { grantCaption } from '../utils/interlockAccess';
+
+export default {
+  name: 'InterlockManagePanel',
+
+  data() {
+    return {
+      loaded: false,
+      managedInterlocks: [],
+      grantDialog: false,
+      grantInterlock: null,
+      selectedMember: null,
+      memberOptions: [],
+    };
+  },
+
+  computed: {
+    icons() {
+      return icons;
+    },
+  },
+
+  mounted() {
+    this.loadManagedInterlocks();
+  },
+
+  methods: {
+    grantText(member) {
+      const { key, params } = grantCaption(member, (date) =>
+        formatDate(date, false)
+      );
+      return this.$t(key, params);
+    },
+
+    requestFailed() {
+      this.$q.dialog({
+        title: this.$t('error.error'),
+        message: this.$t('error.requestFailed'),
+      });
+    },
+
+    loadManagedInterlocks() {
+      return this.$axios
+        .get('/api/access/interlocks/managed/')
+        .then((response) => {
+          this.managedInterlocks = response.data;
+          this.loaded = true;
+        })
+        .catch(() => this.requestFailed());
+    },
+
+    openGrant(interlock) {
+      this.grantInterlock = interlock;
+      this.selectedMember = null;
+      this.memberOptions = [];
+      this.grantDialog = true;
+    },
+
+    searchMembers(val, update) {
+      if (val.trim().length < 2) {
+        update(() => {
+          this.memberOptions = [];
+        });
+        return;
+      }
+      this.$axios
+        .get('/api/access/members/search/', { params: { q: val } })
+        .then((response) => {
+          update(() => {
+            this.memberOptions = response.data;
+          });
+        })
+        .catch(() => {
+          update(() => {
+            this.memberOptions = [];
+          });
+        });
+    },
+
+    confirmGrant() {
+      const interlock = this.grantInterlock;
+      this.$axios
+        .put(
+          `/api/access/interlocks/${interlock.id}/authorise/${this.selectedMember.id}/`
+        )
+        .then(() => {
+          this.grantDialog = false;
+          return this.loadManagedInterlocks();
+        })
+        .catch(() => this.requestFailed());
+    },
+
+    revokeAccess(interlock, member) {
+      this.$axios
+        .put(`/api/access/interlocks/${interlock.id}/revoke/${member.userId}/`)
+        .then(() => this.loadManagedInterlocks())
+        .catch(() => this.requestFailed());
+    },
+  },
+};
+</script>

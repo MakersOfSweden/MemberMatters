@@ -117,7 +117,7 @@ class InterlockAccessGrantInline(admin.TabularInline):
     model = InterlockAccessGrant
     fk_name = "profile"
     extra = 0
-    fields = ("interlock", "granted_by", "granted_date")
+    fields = ("interlock", "role", "granted_by", "granted_date")
     raw_id_fields = ("granted_by",)
 
 

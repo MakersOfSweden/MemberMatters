@@ -43,6 +43,7 @@
 
 <script>
 import { mapGetters } from 'vuex';
+import { hasPagePermission } from '../utils/pagePermission';
 
 export default {
   name: 'EssentialLink',
@@ -105,6 +106,10 @@ export default {
           link.featureEnabledFlag &&
           !this.features[link.featureEnabledFlag]
         ) {
+          return false;
+        }
+
+        if (!hasPagePermission(this.profile, link.permission)) {
           return false;
         }
 

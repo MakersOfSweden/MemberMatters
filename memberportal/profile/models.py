@@ -1220,6 +1220,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
                         "offline": interlock.get_unavailable(),
+                        "role": grant.role,
                         "grantedBy": grant.granted_by_name,
                         "grantedDate": to_utc_iso(grant.granted_date),
                     }
@@ -1233,6 +1234,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
                         "offline": interlock.get_unavailable(),
+                        "role": None,
                         "grantedBy": None,
                         "grantedDate": None,
                     }

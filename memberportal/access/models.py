@@ -26,6 +26,7 @@ from constance import config
 import hashlib
 from django.core.validators import URLValidator
 from django_prometheus.models import ExportModelOperationsMixin
+from membermatters.dates import to_utc_iso
 from membermatters.fields import Char32UUIDField
 import access.metrics as metrics
 
@@ -593,7 +594,21 @@ class InterlockAccessGrant(
 
     Records who granted it and when. Rows that predate this model were copied
     over by a data migration, so their granter and date are unknown (null).
+
+    A trainer can use the interlock and can also grant and revoke plain user
+    access to it. Only admins appoint trainers.
     """
+
+    ROLE_USER = "user"
+    ROLE_TRAINER = "trainer"
+    ROLE_CHOICES = [(ROLE_USER, "User"), (ROLE_TRAINER, "Trainer")]
+
+    # Who may revoke whom: a caller can only revoke grants below their level.
+    LEVEL_NONE = 0
+    LEVEL_USER = 1
+    LEVEL_TRAINER = 2
+    LEVEL_STAFF = 99
+    ROLE_LEVELS = {ROLE_USER: LEVEL_USER, ROLE_TRAINER: LEVEL_TRAINER}
 
     profile = models.ForeignKey(
         "profile.Profile", on_delete=models.CASCADE, related_name="interlock_grants"
@@ -609,6 +624,7 @@ class InterlockAccessGrant(
         related_name="interlock_grants_given",
     )
     granted_date = models.DateTimeField(default=timezone.now, null=True, blank=True)
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_USER)
 
     class Meta:
         constraints = [
@@ -616,6 +632,36 @@ class InterlockAccessGrant(
                 fields=["profile", "interlock"], name="unique_interlock_access_grant"
             )
         ]
+
+    @classmethod
+    def trainer_grants_for(cls, user):
+        """The interlocks a user trains on, if that currently counts.
+
+        A member who isn't active, or whose access an admin has disabled, can't
+        use an interlock, so they can't grant or revoke access to it either.
+        Their role is kept for when they come back.
+        """
+        return cls.objects.filter(
+            profile__user=user,
+            profile__state="active",
+            profile__admin_disabled_access=False,
+            role=cls.ROLE_TRAINER,
+        )
+
+    @property
+    def role_level(self):
+        return self.ROLE_LEVELS[self.role]
+
+    def get_object(self):
+        """The grant as the API sends it, for lists of who may use an interlock."""
+        return {
+            "userId": self.profile.user.id,
+            "name": self.profile.get_full_name(),
+            "email": self.profile.user.email,
+            "role": self.role,
+            "grantedBy": self.granted_by_name,
+            "grantedDate": to_utc_iso(self.granted_date),
+        }
 
     @property
     def granted_by_name(self):
