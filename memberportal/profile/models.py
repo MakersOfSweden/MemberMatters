@@ -512,7 +512,9 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         "RFID Tag", max_length=20, unique=True, null=True, blank=True
     )
     doors = models.ManyToManyField("access.Doors", blank=True)
-    interlocks = models.ManyToManyField("access.Interlock", blank=True)
+    interlocks = models.ManyToManyField(
+        "access.Interlock", blank=True, through="access.InterlockAccessGrant"
+    )
     memberbucks_balance = models.FloatField(default=0.0)
     last_memberbucks_purchase = models.DateTimeField(default=timezone.now)
     must_update_profile = models.BooleanField(default=False)
@@ -1147,7 +1149,14 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         if ignore_user_state:
             user_active = True
 
-        from access.models import Doors, Interlock
+        from access.models import Doors, Interlock, InterlockAccessGrant
+
+        interlock_grants = {
+            grant.interlock_id: grant
+            for grant in InterlockAccessGrant.objects.filter(
+                profile=self
+            ).select_related("granted_by__profile")
+        }
 
         for door in Doors.objects.all():
             if door.hidden:
@@ -1179,7 +1188,8 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             if interlock.hidden:
                 continue
 
-            if interlock in self.interlocks.all() and user_active:
+            grant = interlock_grants.get(interlock.id)
+            if grant and user_active:
                 interlocks.append(
                     {
                         "name": interlock.name,
@@ -1187,6 +1197,8 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
                         "offline": interlock.get_unavailable(),
+                        "grantedBy": grant.granted_by_name,
+                        "grantedDate": to_utc_iso(grant.granted_date),
                     }
                 )
 
@@ -1198,6 +1210,8 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
                         "offline": interlock.get_unavailable(),
+                        "grantedBy": None,
+                        "grantedDate": None,
                     }
                 )
 

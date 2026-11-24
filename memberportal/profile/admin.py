@@ -2,6 +2,7 @@ from django.contrib import admin
 from .models import *
 from import_export.admin import ImportExportModelAdmin
 from import_export import resources, fields
+from access.models import InterlockAccessGrant
 from import_export.widgets import ForeignKeyWidget
 from django.utils import timezone
 
@@ -109,10 +110,21 @@ class AdminLogAdmin(ImportExportModelAdmin, admin.ModelAdmin):
     pass
 
 
+class InterlockAccessGrantInline(admin.TabularInline):
+    """A member's interlock access. Profile.interlocks goes through this
+    model, and Django leaves such an M2M out of the Profile form."""
+
+    model = InterlockAccessGrant
+    fk_name = "profile"
+    extra = 0
+    fields = ("interlock", "granted_by", "granted_date")
+    raw_id_fields = ("granted_by",)
+
+
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
     readonly_fields = ("created", "subscription_first_created")
-    pass
+    inlines = [InterlockAccessGrantInline]
 
 
 @admin.register(UserEventLog)

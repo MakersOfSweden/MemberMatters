@@ -242,6 +242,8 @@ export default {
     authorised: 'Behörig',
     unauthorised: 'Åtkomst saknas',
     maintenance: 'Underhåll pågår',
+    grantedBy: 'Beviljad av {name}',
+    grantedByOn: 'Beviljad av {name} den {date}',
     door: 'Dörr | Dörrar',
     interlock: 'Lås | Lås',
     memberbucksDevice: 'Spacebucks | Spacebucks',
