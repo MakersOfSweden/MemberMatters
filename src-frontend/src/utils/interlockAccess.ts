@@ -27,3 +27,43 @@ export function grantCaption(
     return { key: 'access.grantedBy', params: { name: grant.grantedBy } };
   return { key: 'access.authorised', params: {} };
 }
+
+export type Role = 'user' | 'trainer';
+
+export interface AuthorisedMember extends InterlockGrant {
+  userId: number;
+  name: string;
+  email: string;
+  role: Role;
+}
+
+export function membersWithRole(
+  members: AuthorisedMember[] | undefined,
+  role: Role
+): AuthorisedMember[] {
+  return (members ?? []).filter((member) => member.role === role);
+}
+
+interface HasId {
+  id: number | string;
+}
+
+// Devices are found by id, never by list position: the admin list is
+// refetched after every change and is ordered by name, so a position can
+// point at a different device than it did a moment ago.
+export function indexOfId(list: HasId[], id: number | string | undefined) {
+  return list.findIndex((item) => String(item.id) === String(id));
+}
+
+// The index `delta` places from the device with `currentId`, wrapping around.
+// If that device has gone (deleted elsewhere), steps from `fallback` instead.
+export function stepIndex(
+  list: HasId[],
+  currentId: number | string | undefined,
+  fallback: number,
+  delta: number
+): number {
+  const index = indexOfId(list, currentId);
+  const from = index === -1 ? fallback : index;
+  return (((from + delta) % list.length) + list.length) % list.length;
+}
