@@ -104,8 +104,10 @@
         <q-card-section>
           <q-select
             ref="memberSelect"
-            v-model="selectedMember"
+            v-model="selectedMembers"
             use-input
+            use-chips
+            multiple
             clearable
             outlined
             :label="$t('access.searchMembers')"
@@ -114,6 +116,7 @@
             option-value="id"
             @filter="searchMembers"
             @keydown.enter="onMemberSearchEnter"
+            @add="clearMemberSearch"
           >
             <template v-slot:option="scope">
               <q-item v-bind="scope.itemProps">
@@ -138,7 +141,8 @@
           <q-btn
             :label="$t('access.grantAccess')"
             color="primary"
-            :disable="!selectedMember"
+            :disable="!chosenMembers.length"
+            :loading="granting"
             @click="confirmGrant"
           />
         </q-card-actions>
@@ -151,6 +155,7 @@
 import icons from '@icons';
 import { formatDate } from '@mixins/formatMixin';
 import { enterAction, grantCaption } from '../utils/interlockAccess';
+import { inSequence } from '../utils/inSequence';
 
 export default {
   name: 'InterlockManagePanel',
@@ -161,14 +166,20 @@ export default {
       managedInterlocks: [],
       grantDialog: false,
       grantInterlock: null,
-      selectedMember: null,
+      selectedMembers: [],
       memberOptions: [],
+      // A grant is in flight: Enter or a second click mustn't send it again.
+      granting: false,
     };
   },
 
   computed: {
     icons() {
       return icons;
+    },
+    // The select's clear button sets its value to null, not [].
+    chosenMembers() {
+      return this.selectedMembers ?? [];
     },
   },
 
@@ -203,7 +214,7 @@ export default {
 
     openGrant(interlock) {
       this.grantInterlock = interlock;
-      this.selectedMember = null;
+      this.selectedMembers = [];
       this.memberOptions = [];
       this.grantDialog = true;
     },
@@ -211,12 +222,19 @@ export default {
     onMemberSearchEnter(event) {
       const action = enterAction(
         this.$refs.memberSelect?.getOptionIndex() ?? -1,
-        !!this.selectedMember
+        this.chosenMembers.length > 0
       );
       if (action !== 'submit') return;
       event.preventDefault();
       this.confirmGrant();
     },
+    clearMemberSearch() {
+      // A multiple select keeps the picked option highlighted, so the next
+      // Enter would unpick it rather than submit. Clearing the search resets
+      // the highlight.
+      this.$refs.memberSelect?.updateInputValue('');
+    },
+
     searchMembers(val, update) {
       if (val.trim().length < 2) {
         update(() => {
@@ -249,16 +267,19 @@ export default {
     },
 
     confirmGrant() {
+      if (this.granting) return;
+      this.granting = true;
       const interlock = this.grantInterlock;
-      this.$axios
-        .put(
-          `/api/access/interlocks/${interlock.id}/authorise/${this.selectedMember.id}/`
+      inSequence(this.chosenMembers, (member) =>
+        this.$axios.put(
+          `/api/access/interlocks/${interlock.id}/authorise/${member.id}/`
         )
-        .then(() => {
-          this.grantDialog = false;
-          return this.loadManagedInterlocks();
-        })
-        .catch(() => this.requestFailed());
+      ).then((failed) => {
+        this.granting = false;
+        this.grantDialog = false;
+        this.loadManagedInterlocks();
+        if (failed) this.requestFailed();
+      });
     },
 
     revokeAccess(interlock, member) {
