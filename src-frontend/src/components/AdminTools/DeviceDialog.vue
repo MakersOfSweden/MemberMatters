@@ -398,9 +398,11 @@
           <q-card-section>
             <q-select
               ref="roleMemberSelect"
-              v-model="selectedRoleMember"
+              v-model="selectedRoleMembers"
               use-input
               clearable
+              :multiple="roleAssignRole === 'user'"
+              :use-chips="roleAssignRole === 'user'"
               outlined
               :label="$t('access.searchMembers')"
               :options="roleMemberOptions"
@@ -408,6 +410,7 @@
               option-value="id"
               @filter="searchRoleMembers"
               @keydown.enter="onRoleMemberSearchEnter"
+              @add="clearRoleMemberSearch"
             >
               <template v-slot:option="scope">
                 <q-item v-bind="scope.itemProps">
@@ -431,7 +434,8 @@
             <q-btn
               color="primary"
               :label="roleAssignLabel"
-              :disable="!selectedRoleMember"
+              :disable="!roleMembers.length"
+              :loading="assigning"
               @click="confirmRoleAssign"
             />
           </q-card-actions>
@@ -477,6 +481,7 @@ import {
   stepIndex,
 } from '../../utils/interlockAccess';
 import { keepFormFields } from '../../utils/deviceForm';
+import { inSequence } from '../../utils/inSequence';
 
 export default {
   emits: ['ok', 'cancel', 'hide'],
@@ -520,8 +525,10 @@ export default {
       },
       roleAssignDialog: false,
       roleAssignRole: 'user',
-      selectedRoleMember: null,
+      selectedRoleMembers: null,
       roleMemberOptions: [],
+      // A role change is in flight: Enter or a second click mustn't resend it.
+      assigning: false,
       filter: '',
       devicePagination: {
         sortBy: 'desc',
@@ -838,18 +845,23 @@ export default {
     },
     openRoleAssign(role) {
       this.roleAssignRole = role;
-      this.selectedRoleMember = null;
+      this.selectedRoleMembers = role === 'user' ? [] : null;
       this.roleMemberOptions = [];
       this.roleAssignDialog = true;
     },
     onRoleMemberSearchEnter(event) {
       const action = enterAction(
         this.$refs.roleMemberSelect?.getOptionIndex() ?? -1,
-        !!this.selectedRoleMember
+        this.roleMembers.length > 0
       );
       if (action !== 'submit') return;
       event.preventDefault();
       this.confirmRoleAssign();
+    },
+    clearRoleMemberSearch() {
+      // See InterlockManagePanel: resets the highlight a multiple select
+      // leaves on the option just picked.
+      this.$refs.roleMemberSelect?.updateInputValue('');
     },
     searchRoleMembers(val, update) {
       if (val.trim().length < 2) {
@@ -889,17 +901,21 @@ export default {
         });
     },
     confirmRoleAssign() {
+      if (this.assigning) return;
+      this.assigning = true;
       const action =
         this.roleAssignRole === 'trainer' ? 'assign-trainer' : 'authorise';
-      this.$axios
-        .put(
-          `/api/access/interlocks/${this.device.id}/${action}/${this.selectedRoleMember.id}/`
+      const deviceId = this.device.id;
+      inSequence(this.roleMembers, (member) =>
+        this.$axios.put(
+          `/api/access/interlocks/${deviceId}/${action}/${member.id}/`
         )
-        .then(() => {
-          this.roleAssignDialog = false;
-          return this.refreshInterlocks();
-        })
-        .catch(() => this.requestFailed());
+      ).then((failed) => {
+        this.assigning = false;
+        this.roleAssignDialog = false;
+        this.refreshInterlocks();
+        if (failed) this.requestFailed();
+      });
     },
     revokeRole(member, role) {
       const action = role === 'trainer' ? 'revoke-trainer' : 'revoke';
@@ -913,6 +929,12 @@ export default {
   },
   computed: {
     ...mapGetters('adminTools', ['doors', 'interlocks', 'memberbucksDevices']),
+    // The chosen members as a list, whether the select holds one or several.
+    roleMembers() {
+      const chosen = this.selectedRoleMembers;
+      if (!chosen) return [];
+      return Array.isArray(chosen) ? chosen : [chosen];
+    },
     roleAssignLabel() {
       return this.roleAssignRole === 'trainer'
         ? this.$t('access.assignTrainer')
