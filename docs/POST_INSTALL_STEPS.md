@@ -82,7 +82,7 @@ However, as noted below, currencies will use a hardcoded value set by a configur
 #### Locale Options
 * `en-AU` - full translation available, currency format `$12.50`.
 * `en-NZ` - no translation available (fall back to `en-AU`), currency format `$12.50`.
-* `en-US` - no translation available (fall back to `en-AU`), currency format `$12.50`.
+* `en-US` - inherits `en-AU`, overriding only American spellings ("Authorized", "canceled"), currency format `$12.50`.
 * `en-GB` - no translation available (fall back to `en-AU`), currency format `£12.50`.
 * `en-IE` - no translation available (fall back to `en-AU`), currency format `€12.50`.
 * `sv-SE` - full translation available, currency format `kr 12.50`.
