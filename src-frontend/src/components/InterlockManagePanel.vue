@@ -15,6 +15,9 @@
       <template v-slot:header>
         <q-item-section>
           <q-item-label>{{ interlock.name }}</q-item-label>
+          <q-item-label v-if="interlock.description" caption>
+            <linkified-text :text="interlock.description" />
+          </q-item-label>
         </q-item-section>
         <q-item-section side>
           <q-badge color="blue">{{ $t('access.roleTrainer') }}</q-badge>
@@ -152,12 +155,14 @@
 
 <script>
 import icons from '@icons';
+import LinkifiedText from '@components/LinkifiedText.vue';
 import { formatDate } from '@mixins/formatMixin';
 import { enterAction, grantCaption } from '../utils/interlockAccess';
 import { inSequence } from '../utils/inSequence';
 
 export default {
   name: 'InterlockManagePanel',
+  components: { LinkifiedText },
 
   data() {
     return {
