@@ -118,9 +118,14 @@ class GetConfig(APIView):
             "captchaSiteKey": config.CAPTCHA_SITE_KEY,
         }
 
-        with open("../package.json") as f:
-            package = json.load(f)
-            version = package.get("version")
+        # Every flag and key above rides on this response, so an unreadable
+        # version must not fail it.
+        try:
+            with open("../package.json") as f:
+                version = json.load(f).get("version")
+        except (OSError, ValueError):
+            logger.warning("Could not read the app version from ../package.json")
+            version = "unknown"
 
         try:
             webcam_links = json.loads(config.WEBCAM_PAGE_URLS)
