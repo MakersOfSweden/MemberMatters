@@ -283,10 +283,26 @@ export default {
     },
 
     revokeAccess(interlock, member) {
-      this.$axios
-        .put(`/api/access/interlocks/${interlock.id}/revoke/${member.userId}/`)
-        .then(() => this.loadManagedInterlocks())
-        .catch(() => this.requestFailed());
+      const keys = 'confirmRevokeAccess';
+      this.$q
+        .dialog({
+          title: this.$t(`access.${keys}Title`),
+          message: this.$t(`access.${keys}Message`, {
+            name: member.name,
+            interlock: interlock.name,
+          }),
+          persistent: true,
+          ok: { label: this.$t('button.ok'), color: 'negative' },
+          cancel: { label: this.$t('button.cancel'), flat: true },
+        })
+        .onOk(() => {
+          this.$axios
+            .put(
+              `/api/access/interlocks/${interlock.id}/revoke/${member.userId}/`
+            )
+            .then(() => this.loadManagedInterlocks())
+            .catch(() => this.requestFailed());
+        });
     },
   },
 };

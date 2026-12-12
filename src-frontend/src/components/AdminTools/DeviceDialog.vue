@@ -918,13 +918,29 @@ export default {
       });
     },
     revokeRole(member, role) {
+      const interlock = this.device;
       const action = role === 'trainer' ? 'revoke-trainer' : 'revoke';
-      this.$axios
-        .put(
-          `/api/access/interlocks/${this.device.id}/${action}/${member.userId}/`
-        )
-        .then(() => this.refreshInterlocks())
-        .catch(() => this.requestFailed());
+      const keys =
+        role === 'trainer' ? 'confirmRevokeTrainer' : 'confirmRevokeAccess';
+      this.$q
+        .dialog({
+          title: this.$t(`access.${keys}Title`),
+          message: this.$t(`access.${keys}Message`, {
+            name: member.name,
+            interlock: interlock.name,
+          }),
+          persistent: true,
+          ok: { label: this.$t('button.ok'), color: 'negative' },
+          cancel: { label: this.$t('button.cancel'), flat: true },
+        })
+        .onOk(() => {
+          this.$axios
+            .put(
+              `/api/access/interlocks/${interlock.id}/${action}/${member.userId}/`
+            )
+            .then(() => this.refreshInterlocks())
+            .catch(() => this.requestFailed());
+        });
     },
   },
   computed: {

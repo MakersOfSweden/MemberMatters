@@ -80,7 +80,7 @@
             :key="interlock.name"
             @click="
               interlock.access
-                ? revoke('interlock', memberId, interlock.id)
+                ? revokeInterlock(interlock)
                 : authorise('interlock', memberId, interlock.id)
             "
           >
@@ -227,6 +227,23 @@ export default {
           });
           throw error;
         });
+    },
+    revokeInterlock(interlock) {
+      if (!this.memberId) return;
+      if (interlock.role !== 'trainer')
+        return this.revoke('interlock', this.memberId, interlock.id);
+      // Revoking a trainer's access also ends their trainer role, so ask.
+      this.$q
+        .dialog({
+          title: this.$t('access.confirmRevokeTrainerAccessTitle'),
+          message: this.$t('access.confirmRevokeTrainerAccessMessage', {
+            interlock: interlock.name,
+          }),
+          persistent: true,
+          ok: { label: this.$t('button.ok'), color: 'negative' },
+          cancel: { label: this.$t('button.cancel'), flat: true },
+        })
+        .onOk(() => this.revoke('interlock', this.memberId, interlock.id));
     },
     revoke(type, memberId, deviceId) {
       if (!this.memberId) return;
