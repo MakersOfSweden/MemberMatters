@@ -6,9 +6,14 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from access.models import Interlock, InterlockAccessGrant
+from access.models import Doors, Interlock, InterlockAccessGrant
 from profile.models import User
-from tests.factories import InterlockFactory, ProfileFactory, UserFactory
+from tests.factories import (
+    DoorFactory,
+    InterlockFactory,
+    ProfileFactory,
+    UserFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -245,6 +250,32 @@ class TestAccessPermissions:
         response = admin_client.get(reverse("MemberAccess", args=[member.user.id]))
 
         assert [i["access"] for i in response.json()["interlocks"]] == [True]
+
+    def test_what_a_member_may_use_is_listed_first_then_by_name(
+        self, authed_client, member
+    ):
+        member.state = "active"
+        member.save()
+        for name in ["mill", "Bandsaw", "Lathe", "drill"]:
+            InterlockFactory(name=name)
+        for name in ["Workshop", "front door", "Store"]:
+            DoorFactory(name=name)
+        member.interlocks.add(*Interlock.objects.filter(name__in=["mill", "Lathe"]))
+        member.doors.add(*Doors.objects.filter(name="Workshop"))
+
+        access = authed_client.get(reverse("UserAccessPermissions")).json()
+
+        assert [(i["name"], i["access"]) for i in access["interlocks"]] == [
+            ("Lathe", True),
+            ("mill", True),
+            ("Bandsaw", False),
+            ("drill", False),
+        ]
+        assert [(d["name"], d["access"]) for d in access["doors"]] == [
+            ("Workshop", True),
+            ("front door", False),
+            ("Store", False),
+        ]
 
     def test_hidden_interlocks_are_left_out(self, authed_client):
         InterlockFactory(hidden=True)

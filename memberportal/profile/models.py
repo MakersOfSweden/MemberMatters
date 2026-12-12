@@ -1240,6 +1240,10 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                     }
                 )
 
+        # What the member may use first, then alphabetically.
+        doors.sort(key=lambda d: (not d["access"], d["name"].lower()))
+        interlocks.sort(key=lambda i: (not i["access"], i["name"].lower()))
+
         return {"doors": doors, "interlocks": interlocks}
 
     def can_signup(self):
