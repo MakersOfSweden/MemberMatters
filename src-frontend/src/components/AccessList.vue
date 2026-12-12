@@ -105,7 +105,7 @@
                 </q-item-label>
                 <q-item-label v-if="interlock.locked_out === true" caption>
                   {{ $t('access.maintenance') }}
-                  <div v-if="door.access === true">
+                  <div v-if="interlock.access === true">
                     ({{ $t('access.authorised') }})
                   </div>
                   <div v-else>({{ $t('access.unauthorised') }})</div>
