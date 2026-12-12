@@ -157,6 +157,10 @@
 - **UX polish**: responsive dashboard/quick-card grids, mobile-friendly metrics
   charts, profile form switched from auto-save to explicit submit, per-route
   `allowedStates` route guards.
+- **RFID collisions name the holder**: giving a member a tag another member
+  already holds now tells the admin who holds it, as they type and on save,
+  instead of reporting a screen-name clash. Member-facing card entry stays
+  anonymous.
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.

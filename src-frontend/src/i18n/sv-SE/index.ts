@@ -216,6 +216,9 @@ export default {
     cannotBeEmpty: 'Detta fält kan inte vara tomt.',
     futureDate: 'Datum måste vara idag eller i framtiden.',
     tooMany: 'Max är {number}.',
+    rfidAlreadyInUse: 'Den här RFID-taggen är redan tilldelad {name}.',
+    rfidAlreadyInUseNoName:
+      'Den här RFID-taggen är redan tilldelad en annan medlem.',
   },
   tableHeading: {
     id: 'ID',

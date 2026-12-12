@@ -7,9 +7,11 @@ overrides only the field it is about.
 """
 
 import pytest
+from django.db import IntegrityError
 from django.urls import reverse
 
 from access.models import Doors
+from profile.models import Profile
 from tests.factories import ProfileFactory
 
 pytestmark = pytest.mark.django_db
@@ -118,6 +120,98 @@ class TestOtherCollisions:
         response = put_profile(
             admin_client, member, screenName=other.screen_name.upper()
         )
+
+        assert response.status_code == 409
+        assert response.json() == {"message": "error.screenNameAlreadyExists"}
+
+
+class TestRfidCollisions:
+    """A tag held by another member is refused with a 409 that says so and
+    names the holder, so the admin can go and find them. Admin-only view, so
+    the name is not a disclosure."""
+
+    def test_a_tag_held_by_another_member_is_refused_naming_them(
+        self, admin_client, member
+    ):
+        ProfileFactory(rfid="12345", first_name="Ada", last_name="Lovelace")
+
+        response = put_profile(admin_client, member, rfidCard="12345")
+
+        assert response.status_code == 409
+        assert response.json() == {
+            "message": "validation.rfidAlreadyInUse",
+            "usedBy": "Ada Lovelace",
+        }
+        member.refresh_from_db()
+        assert member.rfid is None
+
+    def test_a_holder_with_no_name_gets_the_nameless_message(
+        self, admin_client, member
+    ):
+        ProfileFactory(rfid="12345", first_name="", last_name="")
+
+        response = put_profile(admin_client, member, rfidCard="12345")
+
+        assert response.status_code == 409
+        assert response.json() == {"message": "validation.rfidAlreadyInUseNoName"}
+
+    def test_the_match_is_on_the_stripped_tag(self, admin_client, member):
+        ProfileFactory(rfid="12345")
+
+        response = put_profile(admin_client, member, rfidCard=" 12345 ")
+
+        assert response.status_code == 409
+
+    def test_keeping_your_own_tag_is_not_a_collision(self, admin_client):
+        profile = ProfileFactory(with_rfid=True)
+
+        response = put_profile(admin_client, profile, firstName="Renamed")
+
+        assert response.status_code == 200
+
+    def test_losing_the_race_to_another_rfid_save_names_the_holder(
+        self, admin_client, member, monkeypatch
+    ):
+        # Another request commits the same tag between this request's
+        # pre-check and its save: the pre-check sees no holder, then the
+        # unique constraint fires.
+        from api_admin_tools import views
+
+        ProfileFactory(rfid="12345", first_name="Ada", last_name="Lovelace")
+        real_holder = views._rfid_holder
+        calls = []
+
+        def pre_check_misses(rfid, exclude_user_id):
+            calls.append(rfid)
+            return None if len(calls) == 1 else real_holder(rfid, exclude_user_id)
+
+        monkeypatch.setattr(views, "_rfid_holder", pre_check_misses)
+
+        def collide(self, *args, **kwargs):
+            raise IntegrityError("UNIQUE constraint failed: profile_profile.rfid")
+
+        monkeypatch.setattr(Profile, "save", collide)
+
+        response = put_profile(admin_client, member, rfidCard="12345")
+
+        assert response.status_code == 409
+        assert response.json() == {
+            "message": "validation.rfidAlreadyInUse",
+            "usedBy": "Ada Lovelace",
+        }
+
+    def test_an_unexplained_integrity_error_still_says_screen_name(
+        self, admin_client, member, monkeypatch
+    ):
+        # Nothing else holds the email or the tag, so the constraint that
+        # fired must be screen_name (the case-insensitive unique index the
+        # pre-check races against).
+        def collide(self, *args, **kwargs):
+            raise IntegrityError("UNIQUE constraint failed: screen_name")
+
+        monkeypatch.setattr(Profile, "save", collide)
+
+        response = put_profile(admin_client, member, rfidCard="12345")
 
         assert response.status_code == 409
         assert response.json() == {"message": "error.screenNameAlreadyExists"}
