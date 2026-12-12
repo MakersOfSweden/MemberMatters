@@ -262,6 +262,15 @@ export default {
     noTrainers: 'Inga instruktörer har utsetts ännu.',
     assignTrainer: 'Utse instruktör',
     revokeTrainer: 'Ta bort instruktör',
+    confirmRevokeAccessTitle: 'Ta bort åtkomst',
+    confirmRevokeAccessMessage:
+      'Är du säker på att du vill ta bort åtkomsten till {interlock} för {name}?',
+    confirmRevokeTrainerTitle: 'Ta bort instruktör',
+    confirmRevokeTrainerMessage:
+      'Är du säker på att {name} inte längre ska vara instruktör för {interlock}? Åtkomsten till låset behålls.',
+    confirmRevokeTrainerAccessTitle: 'Ta bort en instruktör',
+    confirmRevokeTrainerAccessMessage:
+      'Medlemmen är instruktör för {interlock}. Om åtkomsten tas bort slutar medlemmen också vara instruktör. Fortsätta?',
     door: 'Dörr | Dörrar',
     interlock: 'Lås | Lås',
     memberbucksDevice: 'Spacebucks | Spacebucks',

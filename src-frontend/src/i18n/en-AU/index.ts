@@ -268,6 +268,15 @@ export default {
     noTrainers: 'No trainers have been assigned yet.',
     assignTrainer: 'Assign Trainer',
     revokeTrainer: 'Remove Trainer',
+    confirmRevokeAccessTitle: 'Remove Access',
+    confirmRevokeAccessMessage:
+      "Are you sure you want to remove {name}'s access to {interlock}?",
+    confirmRevokeTrainerTitle: 'Remove Trainer',
+    confirmRevokeTrainerMessage:
+      'Are you sure you want to remove {name} as a trainer for {interlock}? They will keep their access to it.',
+    confirmRevokeTrainerAccessTitle: 'Remove a Trainer',
+    confirmRevokeTrainerAccessMessage:
+      'This member is a trainer for {interlock}. Removing their access also removes them as a trainer. Continue?',
     door: 'Door | Doors',
     interlock: 'Interlock | Interlocks',
     memberbucksDevice: 'Spacebucks | Spacebucks',
