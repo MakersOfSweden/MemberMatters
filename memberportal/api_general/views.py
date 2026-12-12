@@ -49,7 +49,6 @@ class GetConfig(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def get(self, request):
-        user_is_admin = request.user.is_authenticated and request.user.is_admin
         features = {
             "memberbucks_topup_options": json.loads(
                 config.STRIPE_MEMBERBUCKS_TOPUP_OPTIONS
@@ -96,8 +95,11 @@ class GetConfig(APIView):
                 "footer": config.SMS_FOOTER,
             },
             "enableStatsPage": config.ENABLE_STATS_PAGE,
-            "enableLastSeenPage": config.ENABLE_LAST_SEEN_PAGE or user_is_admin,
-            "enableRecentSwipesPage": config.ENABLE_RECENT_SWIPES_PAGE or user_is_admin,
+            # As set, for everyone: the frontend lets staff keep both pages
+            # while they're off (staffBypassesFlag). This config is fetched
+            # once, often before login, so a per-user answer would go stale.
+            "enableLastSeenPage": config.ENABLE_LAST_SEEN_PAGE,
+            "enableRecentSwipesPage": config.ENABLE_RECENT_SWIPES_PAGE,
             "enableReportIssue": config.ENABLE_REPORT_ISSUE,
             "enableMembershipStatusCard": config.ENABLE_MEMBERSHIP_STATUS_CARD,
             "enableInvoiceBilling": config.ENABLE_INVOICE_BILLING,
