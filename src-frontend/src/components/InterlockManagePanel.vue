@@ -54,7 +54,12 @@
                 <q-item-label caption>{{ grantText(u) }}</q-item-label>
               </q-item-section>
               <q-item-section side>
+                <!-- Only another admin can revoke an admin's access. -->
+                <q-badge v-if="u.isAdmin" color="grey-7">{{
+                  $t('access.roleAdmin')
+                }}</q-badge>
                 <q-btn
+                  v-else
                   flat
                   dense
                   round
@@ -209,7 +214,9 @@ export default {
         return;
       }
       this.$axios
-        .get('/api/access/members/search/', { params: { q: val } })
+        .get('/api/access/members/search/', {
+          params: { q: val, exclude_interlock: this.grantInterlock.id },
+        })
         .then((response) => {
           update(() => {
             this.memberOptions = response.data;

@@ -246,6 +246,7 @@ export default {
     grantedBy: 'Beviljad av {name}',
     grantedByOn: 'Beviljad av {name} den {date}',
     roleTrainer: 'Instruktör',
+    roleAdmin: 'Administratör',
     trainerPanelDesc:
       'Som instruktör kan du ge och ta bort medlemmars åtkomst till låsen nedan.',
     noManagedInterlocks: 'Du är inte instruktör för något lås.',

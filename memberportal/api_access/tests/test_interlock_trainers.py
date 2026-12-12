@@ -419,6 +419,171 @@ class TestMemberSearch:
         assert self.search(api_client, "anyone").status_code == 403
 
 
+class TestMemberSearchExclusions:
+    """Leaving out members who already hold the access being granted."""
+
+    def search(self, client, interlock, **params):
+        return client.get(
+            reverse("MemberSearch"),
+            {"q": "sam", "exclude_interlock": interlock.id, **params},
+        )
+
+    def test_members_with_access_to_that_interlock_are_left_out(
+        self, trainer_client, interlock
+    ):
+        has_it = ProfileFactory(first_name="Sam", last_name="Has")
+        trains_it = ProfileFactory(first_name="Sam", last_name="Trains")
+        elsewhere = ProfileFactory(first_name="Sam", last_name="Elsewhere")
+        lacks_it = ProfileFactory(first_name="Sam", last_name="Lacks")
+        grant(has_it, interlock)
+        grant(trains_it, interlock, role=TRAINER)
+        grant(elsewhere, InterlockFactory())
+
+        response = self.search(trainer_client, interlock)
+
+        assert response.status_code == 200
+        assert {m["id"] for m in response.json()} == {
+            elsewhere.user.id,
+            lacks_it.user.id,
+        }
+
+    def test_excluding_a_role_keeps_members_who_could_be_promoted(
+        self, admin_client, interlock
+    ):
+        user = ProfileFactory(first_name="Sam", last_name="User")
+        trainer = ProfileFactory(first_name="Sam", last_name="Trainer")
+        trains_elsewhere = ProfileFactory(first_name="Sam", last_name="Elsewhere")
+        grant(user, interlock)
+        grant(trainer, interlock, role=TRAINER)
+        # Holds plain access here but trains another interlock: both
+        # conditions must match the same grant for them to be left out.
+        grant(trains_elsewhere, interlock)
+        grant(trains_elsewhere, InterlockFactory(), role=TRAINER)
+
+        response = self.search(admin_client, interlock, exclude_role=TRAINER)
+
+        assert {m["id"] for m in response.json()} == {
+            user.user.id,
+            trains_elsewhere.user.id,
+        }
+
+    def test_trainers_dont_see_ex_members(self, trainer_client, admin_client):
+        current = ProfileFactory(first_name="Sam", last_name="Current", state="active")
+        former = ProfileFactory(first_name="Sam", last_name="Former", state="inactive")
+        joining = ProfileFactory(first_name="Sam", last_name="Joining", state="noob")
+
+        def found(client):
+            response = client.get(reverse("MemberSearch"), {"q": "sam"})
+            return {m["id"] for m in response.json()}
+
+        assert found(trainer_client) == {current.user.id, joining.user.id}
+        # Admins still find everyone.
+        assert former.user.id in found(admin_client)
+
+    def test_trainers_cannot_grant_access_to_ex_members(
+        self, trainer_client, admin_client, interlock
+    ):
+        former = ProfileFactory(state="inactive")
+
+        refused = trainer_client.put(url("AuthoriseInterlock", interlock, former))
+        assert refused.status_code == 403
+        assert role_of(former, interlock) is None
+        # An admin still can, e.g. ahead of them rejoining.
+        allowed = admin_client.put(url("AuthoriseInterlock", interlock, former))
+        assert allowed.status_code == 200
+
+    def test_trainers_cannot_revoke_ex_members(
+        self, trainer_client, admin_client, interlock
+    ):
+        former = ProfileFactory(state="inactive")
+        grant(former, interlock)
+
+        refused = trainer_client.put(url("RevokeInterlock", interlock, former))
+        assert refused.status_code == 403
+        assert role_of(former, interlock) == USER
+        # Admins still can.
+        allowed = admin_client.put(url("RevokeInterlock", interlock, former))
+        assert allowed.status_code == 200
+        assert role_of(former, interlock) is None
+
+    def test_trainers_cannot_revoke_an_admins_access(
+        self, trainer_client, admin_client, interlock
+    ):
+        # Admins outrank trainers, as trainers outrank plain users.
+        admin = ProfileFactory(user__staff_user=True, state="active")
+        grant(admin, interlock)
+
+        refused = trainer_client.put(url("RevokeInterlock", interlock, admin))
+        assert refused.status_code == 403
+        assert role_of(admin, interlock) == USER
+        # Another admin still can.
+        allowed = admin_client.put(url("RevokeInterlock", interlock, admin))
+        assert allowed.status_code == 200
+        assert role_of(admin, interlock) is None
+
+    def test_the_trainer_page_marks_admins(self, trainer_client, interlock):
+        # So it can show them without a revoke button, as it does trainers.
+        admin = ProfileFactory(user__staff_user=True, state="active")
+        member = ProfileFactory(state="active")
+        grant(admin, interlock)
+        grant(member, interlock)
+
+        (managed,) = trainer_client.get(reverse("ManagedInterlocks")).json()
+
+        flags = {u["userId"]: u["isAdmin"] for u in managed["users"]}
+        assert flags == {admin.user.id: True, member.user.id: False}
+
+    def test_an_empty_role_excludes_every_grant(self, admin_client, interlock):
+        user = ProfileFactory(first_name="Sam", last_name="User")
+        lacks = ProfileFactory(first_name="Sam", last_name="Lacks")
+        grant(user, interlock)
+
+        response = self.search(admin_client, interlock, exclude_role="")
+
+        assert response.status_code == 200
+        assert [m["id"] for m in response.json()] == [lacks.user.id]
+
+    def test_a_role_without_an_interlock_is_refused(self, admin_client):
+        response = admin_client.get(
+            reverse("MemberSearch"), {"q": "sam", "exclude_role": TRAINER}
+        )
+
+        assert response.status_code == 400
+
+    def test_the_trainer_page_leaves_out_ex_members(self, trainer_client, interlock):
+        current = ProfileFactory(state="active")
+        former = ProfileFactory(state="inactive")
+        grant(current, interlock)
+        grant(former, interlock)
+
+        (managed,) = trainer_client.get(reverse("ManagedInterlocks")).json()
+
+        assert [u["userId"] for u in managed["users"]] == [current.user.id]
+
+    def test_a_trainer_cannot_probe_an_interlock_they_dont_train(self, trainer_client):
+        other = InterlockFactory()
+
+        assert self.search(trainer_client, other).status_code == 403
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"exclude_interlock": "lathe"},
+            # Unicode digits that int() would accept but the ORM chokes on.
+            {"exclude_interlock": "²"},
+            {"exclude_interlock": "٣"},
+            {"exclude_role": "owner"},
+        ],
+    )
+    def test_nonsense_is_refused(self, admin_client, interlock, params):
+        response = admin_client.get(
+            reverse("MemberSearch"),
+            {"q": "sam", "exclude_interlock": interlock.id, **params},
+        )
+
+        assert response.status_code == 400
+
+
 class TestProfileSaysWhoTrains:
     def test_a_trainer_is_told_they_train(self, trainer_client):
         response = trainer_client.get(reverse("api_profile"))
@@ -529,6 +694,7 @@ class TestAdminRolesTab:
             "role": USER,
             "grantedBy": "Ada Admin",
             "grantedDate": by_user[member.user.id]["grantedDate"],
+            "isAdmin": False,
         }
 
     def test_an_interlock_nobody_may_use_lists_nobody(self, admin_client):

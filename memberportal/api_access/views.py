@@ -174,6 +174,10 @@ class AuthoriseInterlock(APIView):
         profile = get_object_or_404(Profile, user_id=user_id)
         interlock = get_object_or_404(Interlock, pk=interlock_id)
 
+        # Former members are the admins' to deal with, as in the member search.
+        if not request.user.is_staff and profile.state == "inactive":
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
         # An existing grant is kept as it is, along with who made it and, for a
         # trainer, their role.
         try:
@@ -211,7 +215,7 @@ class RevokeInterlock(APIView):
     """
     put: This method revokes a member's access to an interlock.
     Admins may revoke anyone's; trainers on that interlock may revoke plain
-    user access, but not a trainer's.
+    user access, but not a trainer's, an admin's or a former member's.
     """
 
     permission_classes = (permissions.IsAdminUser | IsInterlockTrainer,)
@@ -219,6 +223,14 @@ class RevokeInterlock(APIView):
     def put(self, request, interlock_id, user_id):
         profile = get_object_or_404(Profile, user_id=user_id)
         interlock = get_object_or_404(Interlock, pk=interlock_id)
+
+        # Former members are the admins' to deal with, as for granting, and an
+        # admin's access is for another admin to revoke: admins outrank
+        # trainers, as trainers outrank plain users.
+        if not request.user.is_staff and (
+            profile.state == "inactive" or profile.user.is_staff
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
 
         grant = InterlockAccessGrant.objects.filter(
             profile=profile, interlock=interlock
@@ -305,6 +317,8 @@ class ManagedInterlocks(APIView):
         for mine in trained:
             grants = (
                 InterlockAccessGrant.objects.filter(interlock=mine.interlock)
+                # Former members' details stay with the admins.
+                .exclude(profile__state="inactive")
                 .select_related("profile__user", "granted_by__profile")
                 .order_by(F("granted_date").asc(nulls_first=True), "id")
             )
@@ -332,22 +346,64 @@ class MemberSearch(APIView):
     """
     get: Members whose name or email contains ?q= (two characters or more), for
     admins and trainers picking who to grant access to.
+
+    ?exclude_interlock=<id> leaves out members who already hold a grant on
+    that interlock, and adding ?exclude_role=<role> narrows that to grants of
+    that role (so a member with plain access can still be found to promote to
+    trainer). Only admins and that interlock's trainers may exclude by it, as
+    the exclusion would otherwise reveal who has access to it.
     """
 
     permission_classes = (permissions.IsAdminUser | IsAnyInterlockTrainer,)
 
     def get(self, request):
         q = request.GET.get("q", "").strip()
+        exclude_interlock = request.GET.get("exclude_interlock")
+        exclude_role = request.GET.get("exclude_role") or None
+
+        if exclude_role and exclude_interlock is None:
+            # A role only narrows an interlock's exclusion.
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+        if exclude_interlock is not None:
+            # isascii: isdigit() also accepts digits such as "²" that the ORM
+            # can't turn into an id.
+            valid_id = exclude_interlock.isascii() and exclude_interlock.isdigit()
+            if not valid_id or exclude_role not in (
+                None,
+                *InterlockAccessGrant.ROLE_LEVELS,
+            ):
+                return Response(status=status.HTTP_400_BAD_REQUEST)
+            if not request.user.is_staff and not (
+                InterlockAccessGrant.trainer_grants_for(request.user)
+                .filter(interlock_id=exclude_interlock)
+                .exists()
+            ):
+                return Response(status=status.HTTP_403_FORBIDDEN)
+
         if len(q) < 2:
             return Response([])
 
+        profiles = Profile.objects.filter(
+            Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(user__email__icontains=q)
+        )
+        if not request.user.is_staff:
+            # Trainers grant access to current and joining members; former
+            # members' details stay with the admins.
+            profiles = profiles.exclude(state="inactive")
+        if exclude_interlock is not None:
+            # One subquery of matching grants, so the interlock and role have
+            # to match the same grant. Two conditions in a plain exclude() on
+            # this multi-valued relation would be tested separately, hiding a
+            # member who holds plain access here and trains somewhere else.
+            held = InterlockAccessGrant.objects.filter(interlock_id=exclude_interlock)
+            if exclude_role:
+                held = held.filter(role=exclude_role)
+            profiles = profiles.exclude(interlock_grants__in=held)
+
         profiles = (
-            Profile.objects.filter(
-                Q(first_name__icontains=q)
-                | Q(last_name__icontains=q)
-                | Q(user__email__icontains=q)
-            )
-            .select_related("user")
+            profiles.select_related("user")
             # A name that starts with the query is most likely who's meant:
             # "ian" should offer Ian before Brian.
             .annotate(
@@ -359,8 +415,7 @@ class MemberSearch(APIView):
                     default=Value(1),
                     output_field=IntegerField(),
                 )
-            )
-            .order_by("rank", "first_name", "last_name", "id")[:20]
+            ).order_by("rank", "first_name", "last_name", "id")[:20]
         )
         return Response(
             [

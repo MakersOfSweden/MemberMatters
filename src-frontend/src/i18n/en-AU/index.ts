@@ -253,6 +253,7 @@ export default {
     grantedBy: 'Granted by {name}',
     grantedByOn: 'Granted by {name} on {date}',
     roleTrainer: 'Trainer',
+    roleAdmin: 'Admin',
     trainerPanelDesc:
       'As a trainer you can grant and revoke member access to the interlocks below.',
     noManagedInterlocks: 'You are not a trainer on any interlocks.',

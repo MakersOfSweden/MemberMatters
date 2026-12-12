@@ -661,6 +661,9 @@ class InterlockAccessGrant(
             "role": self.role,
             "grantedBy": self.granted_by_name,
             "grantedDate": to_utc_iso(self.granted_date),
+            # A trainer can't revoke an admin's access, so the trainer page
+            # shows admins without a revoke button.
+            "isAdmin": self.profile.user.is_staff,
         }
 
     @property
