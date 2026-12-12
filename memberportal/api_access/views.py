@@ -10,7 +10,7 @@ import api_access.metrics as metrics
 from api_access.permissions import IsAnyInterlockTrainer, IsInterlockTrainer
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Case, F, IntegerField, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, permissions
@@ -348,7 +348,19 @@ class MemberSearch(APIView):
                 | Q(user__email__icontains=q)
             )
             .select_related("user")
-            .order_by("first_name", "last_name", "id")[:20]
+            # A name that starts with the query is most likely who's meant:
+            # "ian" should offer Ian before Brian.
+            .annotate(
+                rank=Case(
+                    When(
+                        Q(first_name__istartswith=q) | Q(last_name__istartswith=q),
+                        then=Value(0),
+                    ),
+                    default=Value(1),
+                    output_field=IntegerField(),
+                )
+            )
+            .order_by("rank", "first_name", "last_name", "id")[:20]
         )
         return Response(
             [

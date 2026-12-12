@@ -368,6 +368,26 @@ class TestMemberSearch:
             "email": alice.user.email,
         }
 
+    def test_names_starting_with_the_query_come_first(self, trainer_client):
+        ProfileFactory(first_name="Brian", last_name="Adams")
+        ProfileFactory(first_name="Adrian", last_name="Brook")
+        ProfileFactory(first_name="Zara", last_name="Ianson")
+        ProfileFactory(first_name="Ian", last_name="Wright")
+
+        names = [m["name"] for m in self.search(trainer_client, "ian").json()]
+
+        # First- or last-name prefix matches, then the rest, each by name.
+        assert names == ["Ian Wright", "Zara Ianson", "Adrian Brook", "Brian Adams"]
+
+    def test_prefix_matches_win_a_place_in_the_capped_results(self, trainer_client):
+        for _ in range(25):
+            ProfileFactory(first_name="Adrian")
+        ian = ProfileFactory(first_name="Ian", last_name="Zed")
+
+        ids = [m["id"] for m in self.search(trainer_client, "ian").json()]
+
+        assert ids[0] == ian.user.id
+
     def test_an_admin_can_search(self, admin_client):
         ProfileFactory(first_name="Zed")
 
