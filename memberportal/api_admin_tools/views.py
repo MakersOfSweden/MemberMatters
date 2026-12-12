@@ -1,3 +1,4 @@
+import csv
 import json
 import re
 from datetime import datetime
@@ -14,6 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Sum, Value, CharField, Count, Max, Prefetch
 from django.db.models.functions import Concat
 from django.db.utils import OperationalError
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -820,6 +822,68 @@ class Interlocks(APIView):
         interlock.delete()
 
         return Response()
+
+
+def _spreadsheet_safe(value):
+    """Stops a spreadsheet running a cell as a formula (CSV injection).
+
+    Member names are typed in by members, and this file is meant to be opened
+    in a spreadsheet, where a cell starting with one of these runs as one.
+    """
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+class InterlockAccessCSV(APIView):
+    """
+    get: every interlock grant as a CSV: who may use which interlock, in what
+    role, and who granted it when.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def get(self, request):
+        grants = InterlockAccessGrant.objects.select_related(
+            "interlock", "profile__user", "granted_by__profile"
+        ).order_by(
+            "interlock__name", "role", "profile__first_name", "profile__last_name"
+        )
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="interlock-access.csv"'
+        writer = csv.writer(response)
+        writer.writerow(
+            [
+                "Interlock",
+                "Member Name",
+                "Member Email",
+                "Role",
+                "Granted By",
+                "Granted Date",
+            ]
+        )
+        for grant in grants:
+            granted_date = (
+                timezone.localtime(grant.granted_date).strftime("%Y-%m-%d %H:%M")
+                if grant.granted_date
+                else ""
+            )
+            writer.writerow(
+                [
+                    _spreadsheet_safe(value)
+                    for value in [
+                        grant.interlock.name,
+                        grant.profile.get_full_name(),
+                        grant.profile.user.email,
+                        grant.role,
+                        grant.granted_by_name or "",
+                        granted_date,
+                    ]
+                ]
+            )
+
+        return response
 
 
 class MemberbucksDevices(APIView):

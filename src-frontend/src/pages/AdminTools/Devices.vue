@@ -27,6 +27,14 @@
         <q-tab-panel name="interlocks" style="width: 100%">
           <div class="row justify-end q-gutter-sm q-mb-md">
             <q-btn
+              flat
+              color="primary"
+              :icon="icons.export"
+              :label="$t('adminTools.exportCsv')"
+              :loading="exportLoading"
+              @click="exportAccessCsv"
+            />
+            <q-btn
               color="primary"
               :icon="icons.add"
               :label="$t('interlocks.create')"
@@ -109,6 +117,7 @@
 </template>
 
 <script>
+import { exportFile } from 'quasar';
 import { mapActions, mapGetters } from 'vuex';
 import DevicesList from '@components/AdminTools/DevicesList.vue';
 import DeviceDialog from '@components/AdminTools/DeviceDialog.vue';
@@ -122,6 +131,7 @@ export default {
       tab: 'doors',
       interval: null,
       createDialog: false,
+      exportLoading: false,
       createLoading: false,
       createError: '',
       createForm: {
@@ -183,6 +193,28 @@ export default {
         (typeof value === 'string' && value.trim() !== '') ||
         this.$t('validation.cannotBeEmpty')
       );
+    },
+    exportAccessCsv() {
+      this.exportLoading = true;
+      this.$axios
+        .get('/api/admin/interlocks/export-csv/', { responseType: 'text' })
+        .then((response) => {
+          if (
+            exportFile('interlock-access.csv', response.data, 'text/csv') !==
+            true
+          )
+            throw new Error('download blocked');
+        })
+        .catch(() => {
+          this.$q.notify({
+            message: this.$t('error.downloadFailed'),
+            color: 'negative',
+            icon: 'warning',
+          });
+        })
+        .finally(() => {
+          this.exportLoading = false;
+        });
     },
     openCreateInterlock() {
       this.createForm = {
