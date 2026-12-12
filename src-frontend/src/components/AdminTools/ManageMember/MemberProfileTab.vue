@@ -157,8 +157,12 @@
             outlined
             bottom-slots
             :label="$t('form.rfidCard')"
+            :hint="rfidLegacyHint"
             lazy-rules
-            :rules="[(val) => checkRfidInUse(val)]"
+            :rules="[
+              (val) => checkRfidFormat(val),
+              (val) => checkRfidInUse(val),
+            ]"
           />
 
           <q-input
@@ -636,7 +640,12 @@ import formatMixin from '@mixins/formatMixin';
 import icons from '@icons';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
-import { rfidInUseMessage, rfidSaveErrorMessage } from '../../../utils/rfid';
+import {
+  rfidFormatMessage,
+  rfidInUseMessage,
+  rfidLegacyTagMessage,
+  rfidSaveErrorMessage,
+} from '../../../utils/rfid';
 import { defineComponent } from 'vue';
 import {
   parsePhoneNumberFromString,
@@ -703,6 +712,14 @@ export default defineComponent({
         )?.format('E.164') ?? value
       );
     },
+    // The RFID format rules. The member's existing tag is exempt, as on the
+    // backend, so a tag from before the rules were turned on doesn't block
+    // saving their other details.
+    checkRfidFormat(val: string): true | string {
+      if ((val ?? '').trim() === (this.selectedMember.rfid ?? '')) return true;
+      const message = rfidFormatMessage(val, this.features?.rfid);
+      return message ? this.$t(message.key, message.params ?? {}) : true;
+    },
     // Async field rule: flag a tag another member already holds while the
     // admin is still editing. The save re-checks, so a failed lookup lets the
     // value through rather than blocking the form.
@@ -755,7 +772,8 @@ export default defineComponent({
         .catch((err) => {
           const message = err?.response?.data?.message;
           const status = err?.response?.status;
-          // An RFID collision names the member holding the tag.
+          // An RFID collision names the member holding the tag; a tag that
+          // is too long names the length cap.
           const rfidMessage = rfidSaveErrorMessage(err?.response?.data);
           if (rfidMessage) {
             this.errorMessageKey = rfidMessage.key;
@@ -977,6 +995,16 @@ export default defineComponent({
     // Match backend: parse national-format with PROFILE_DEFAULT_PHONE_REGION.
     phoneRegion(): string {
       return (this as any).features?.signup?.defaultPhoneRegion || 'AU';
+    },
+    // Why the member's existing tag isn't reaching the doors, if it breaks
+    // the RFID format rules.
+    rfidLegacyHint(): string | undefined {
+      const message = rfidLegacyTagMessage(
+        this.selectedMember.rfid,
+        this.profileForm.rfidCard,
+        this.features?.rfid
+      );
+      return message ? this.$t(message.key) : undefined;
     },
     selectedMember(): MemberProfile {
       return this.member as MemberProfile;

@@ -4,6 +4,8 @@ get_tags() returns a (tags, md5-of-tags) tuple; `tags_on` unwraps it so a
 `not in` assertion can't pass against the tuple by accident.
 """
 
+import logging
+
 import pytest
 
 from access.models import Doors
@@ -63,3 +65,62 @@ class TestTagFormat:
             ProfileFactory(active=True, rfid=tag).doors.add(door)
 
         assert sorted(tags_on(door)) == sorted(tags)
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True, RFID_MAX_LENGTH=8)
+    def test_with_the_rules_on_a_bad_tag_is_skipped_not_fatal(self):
+        # One bad tag ("NA") used to break the whole sync and lock everyone
+        # out; it is dropped and the rest still go.
+        door = Doors.objects.create(name="Front", all_members=True)
+        good = ProfileFactory(active=True, rfid="12345678")
+        good.doors.add(door)
+        for tag in ["NA", "04A1B2", "123456789", ""]:
+            ProfileFactory(active=True, rfid=tag).doors.add(door)
+
+        assert tags_on(door) == ["12345678"]
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_skipped_tags_are_logged_once_per_sync_without_the_tags(self, caplog):
+        # Syncs run often (device connect, every change, every denied swipe),
+        # so a sync logs one summary line, not one per tag.
+        door = Doors.objects.create(name="Front", all_members=True)
+        first = ProfileFactory(active=True, rfid="NA")
+        second = ProfileFactory(active=True, rfid="04A1B2")
+        for profile in (first, second):
+            profile.doors.add(door)
+
+        with caplog.at_level(logging.WARNING, logger="access"):
+            tags_on(door)
+
+        [record] = caplog.records
+        message = record.getMessage()
+        assert "Left 2 RFID tags out of the sync for Front" in message
+        assert f"{first.id}" in message and f"{second.id}" in message
+        assert "NA" not in message and "04A1B2" not in message
+
+    def test_nothing_is_logged_when_no_tag_is_skipped(self, caplog):
+        _, door = member_with_a_door(active=True)
+
+        with caplog.at_level(logging.WARNING, logger="access"):
+            tags_on(door)
+
+        assert caplog.records == []
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_numeric_only_alone_has_no_length_cap(self):
+        door = Doors.objects.create(name="Front", all_members=True)
+        ProfileFactory(active=True, rfid="1234567890").doors.add(door)
+
+        assert tags_on(door) == ["1234567890"]
+
+    @pytest.mark.override_config(RFID_MAX_LENGTH=8)
+    def test_a_length_cap_alone_keeps_hex_and_skips_long_tags(self, caplog):
+        door = Doors.objects.create(name="Front", all_members=True)
+        ProfileFactory(active=True, rfid="04A1B2").doors.add(door)
+        long = ProfileFactory(active=True, rfid="123456789")
+        long.doors.add(door)
+
+        with caplog.at_level(logging.WARNING, logger="access"):
+            assert tags_on(door) == ["04A1B2"]
+
+        [record] = caplog.records
+        assert f"{long.id}" in record.getMessage()

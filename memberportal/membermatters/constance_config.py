@@ -386,6 +386,14 @@ CONSTANCE_CONFIG = {
         True,
         "If true, members can enter their own RFID card during signup. If false, they will be prompted to contact an admin (displayed during signup if REQUIRE_ACCESS_CARD == True).",
     ),
+    "RFID_NUMERIC_ONLY": (
+        False,
+        "Only accept RFID tags made of digits (0-9). Turn this on if your door controllers parse tags as numbers (e.g. 26-bit Wiegand). When on, the member profile editor and signup refuse other tags, and any that don't fit (e.g. existing ones, or ones set in the Django admin or a CSV import) are left out of device tag syncs and logged, instead of breaking the sync. Leave off for readers that use hex IDs.",
+    ),
+    "RFID_MAX_LENGTH": (
+        0,
+        "The most characters an RFID tag may have, e.g. 8 for 26-bit Wiegand (with RFID_NUMERIC_ONLY) or 14 for 7-byte MIFARE UIDs in hex. The member profile editor and signup refuse longer tags, and any that get in another way are left out of device tag syncs and logged. 0 means no limit beyond the database's 20 characters.",
+    ),
     "COLLECT_VEHICLE_REGISTRATION_PLATE": (
         False,
         "Display a field that collects the member's vehicle registration plate on signup & in the profile page.",
@@ -592,6 +600,8 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "MIN_INDUCTION_SCORE",
                 "REQUIRE_ACCESS_CARD",
                 "MEMBER_CAN_ENTER_ACCESS_CARD",
+                "RFID_NUMERIC_ONLY",
+                "RFID_MAX_LENGTH",
                 "COLLECT_VEHICLE_REGISTRATION_PLATE",
                 "REQUIRE_SCREEN_NAME",
                 "SIGNUP_REQUIRE_PRIVACY_CONSENT",

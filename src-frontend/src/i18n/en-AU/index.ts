@@ -226,6 +226,10 @@ export default {
     rfidAlreadyInUse: 'This RFID tag is already assigned to {name}.',
     rfidAlreadyInUseNoName:
       'This RFID tag is already assigned to another member.',
+    rfidMustBeNumeric: 'An RFID tag can only contain digits (0-9).',
+    rfidTooLong: 'An RFID tag can be at most {max} characters long.',
+    rfidNotSynced:
+      "This tag doesn't meet the RFID format rules, so it's left out of access device syncs.",
   },
   tableHeading: {
     id: 'ID',
@@ -735,6 +739,8 @@ export default {
       'You already have an access card registered. Please contact us if it needs to be replaced.',
     alreadyInUse:
       "That access card is already registered to another member. Please double-check the number, or contact us if you think it's a mistake.",
+    mustBeNumeric: 'Your access card number can only contain digits (0-9).',
+    tooLong: 'Your access card number can be at most {max} characters long.',
   },
   tiers: {
     disabledFeature:

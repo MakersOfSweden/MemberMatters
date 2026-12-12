@@ -144,10 +144,12 @@
 
               <div>
                 <q-input
+                  ref="accessCardInput"
                   style="max-width: 300px"
                   outlined
                   v-model="accessCard"
                   :label="$t('signup.accessCardNumber')"
+                  :rules="[(val) => checkAccessCardFormat(val)]"
                 />
               </div>
             </div>
@@ -282,6 +284,7 @@ import {
   signupStepStatus,
   SignupStep,
 } from '../../utils/signupSteps';
+import { ACCESS_CARD_FORMAT_KEYS, rfidFormatMessage } from '../../utils/rfid';
 
 export default defineComponent({
   name: 'SignupRequiredSteps',
@@ -415,7 +418,19 @@ export default defineComponent({
           this.step = this.stepIndex('confirm');
         });
     },
+    // The RFID format rules, so a member finds out before submitting.
+    checkAccessCardFormat(val: string): true | string {
+      const message = rfidFormatMessage(
+        val,
+        this.features?.rfid,
+        ACCESS_CARD_FORMAT_KEYS
+      );
+      return message ? this.$t(message.key, message.params ?? {}) : true;
+    },
     async submitAccessCard() {
+      const input = this.$refs.accessCardInput as
+        { validate: () => boolean } | undefined;
+      if (input && !input.validate()) return;
       this.accessCardLoading = true;
       await api
         .post('/api/billing/access-card/', {
@@ -425,20 +440,24 @@ export default defineComponent({
           if (result.data.success) {
             this.advanceFrom('accessCard');
           } else {
-            this.showAccessCardError(result.data?.message);
+            this.showAccessCardError(result.data);
           }
         })
         .catch((err) => {
-          this.showAccessCardError(err.response?.data?.message);
+          this.showAccessCardError(err.response?.data);
         })
         .finally(() => {
           this.accessCardLoading = false;
         });
     },
-    showAccessCardError(messageKey) {
+    showAccessCardError(data?: { message?: string; maxLength?: number }) {
+      const messageKey = data?.message;
       this.$q.dialog({
         title: this.$t('error.error'),
-        message: messageKey ? this.$t(messageKey) : this.$t('error.contactUs'),
+        // accessCard.tooLong names the length cap.
+        message: messageKey
+          ? this.$t(messageKey, { max: String(data?.maxLength ?? '') })
+          : this.$t('error.contactUs'),
       });
     },
   },

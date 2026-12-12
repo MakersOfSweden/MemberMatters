@@ -8,6 +8,7 @@ from profile.models import (
     SignupTriggeredBy,
     CancelTriggeredBy,
 )
+from profile.rfid import rfid_format_error, rfid_format_rules
 from api_admin_tools.models import *
 from .models import ProcessedStripeEvent
 from .stripe_utils import api_version_major, subscription_period_end
@@ -608,6 +609,24 @@ class AssignAccessCard(APIView):
                 return Response(
                     {"success": False, "message": "accessCard.alreadyBound"},
                     status=status.HTTP_409_CONFLICT,
+                )
+
+            # After the rebind refusals above, which log the attempt.
+            rfid_rules = rfid_format_rules()
+            rfid_error = rfid_format_error(access_card, rfid_rules)
+            if rfid_error == "not_numeric":
+                return Response(
+                    {"success": False, "message": "accessCard.mustBeNumeric"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if rfid_error == "too_long":
+                return Response(
+                    {
+                        "success": False,
+                        "message": "accessCard.tooLong",
+                        "maxLength": rfid_rules[1],
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if (

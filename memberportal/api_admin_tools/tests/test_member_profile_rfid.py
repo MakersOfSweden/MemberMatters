@@ -215,3 +215,97 @@ class TestRfidCollisions:
 
         assert response.status_code == 409
         assert response.json() == {"message": "error.screenNameAlreadyExists"}
+
+
+class TestTagFormat:
+    def test_any_format_is_saved_by_default(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard="04A1B2C3D4E5")
+
+        assert response.status_code == 200
+        member.refresh_from_db()
+        assert member.rfid == "04A1B2C3D4E5"
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_a_non_numeric_tag_is_refused(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard="04A1B2")
+
+        assert response.status_code == 400
+        assert response.json() == {"message": "validation.rfidMustBeNumeric"}
+        member.refresh_from_db()
+        assert member.rfid is None
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True, RFID_MAX_LENGTH=8)
+    def test_a_tag_over_the_length_cap_is_refused(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard="123456789")
+
+        assert response.status_code == 400
+        assert response.json() == {
+            "message": "validation.rfidTooLong",
+            "maxLength": 8,
+        }
+        member.refresh_from_db()
+        assert member.rfid is None
+
+    @pytest.mark.override_config(RFID_MAX_LENGTH=14)
+    def test_a_length_cap_alone_accepts_hex_within_it(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard="04A1B2C3D4E5F6")
+
+        assert response.status_code == 200
+
+    @pytest.mark.override_config(RFID_MAX_LENGTH=14)
+    def test_a_length_cap_alone_refuses_a_longer_tag(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard="04A1B2C3D4E5F6A")
+
+        assert response.status_code == 400
+        assert response.json()["maxLength"] == 14
+
+    def test_a_tag_longer_than_the_column_is_refused_by_default(
+        self, admin_client, member
+    ):
+        # Without this, Postgres raised a DataError (a 500) on save.
+        response = put_profile(admin_client, member, rfidCard="1" * 21)
+
+        assert response.status_code == 400
+        assert response.json() == {
+            "message": "validation.rfidTooLong",
+            "maxLength": 20,
+        }
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_a_conforming_tag_is_saved(self, admin_client, member):
+        response = put_profile(admin_client, member, rfidCard=" 12345678 ")
+
+        assert response.status_code == 200
+        member.refresh_from_db()
+        assert member.rfid == "12345678"
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_a_tag_can_still_be_cleared(self, admin_client):
+        profile = ProfileFactory(rfid="NA")
+
+        response = put_profile(admin_client, profile, rfidCard="")
+
+        assert response.status_code == 200
+        profile.refresh_from_db()
+        assert profile.rfid is None
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_an_unchanged_legacy_tag_does_not_block_other_edits(self, admin_client):
+        # Turning the flag on mustn't make every member with an old tag
+        # uneditable until someone fixes their tag first.
+        profile = ProfileFactory(rfid="04A1B2")
+
+        response = put_profile(admin_client, profile, firstName="Renamed")
+
+        assert response.status_code == 200
+        profile.refresh_from_db()
+        assert profile.first_name == "Renamed"
+
+    @pytest.mark.override_config(RFID_NUMERIC_ONLY=True)
+    def test_the_format_is_checked_before_collisions(self, admin_client, member):
+        ProfileFactory(rfid="NA")
+
+        response = put_profile(admin_client, member, rfidCard="NA")
+
+        assert response.status_code == 400
+        assert response.json() == {"message": "validation.rfidMustBeNumeric"}

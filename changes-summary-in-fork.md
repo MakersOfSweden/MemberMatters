@@ -161,6 +161,11 @@
   already holds now tells the admin who holds it, as they type and on save,
   instead of reporting a screen-name clash. Member-facing card entry stays
   anonymous.
+- **RFID format rules**: optional `RFID_NUMERIC_ONLY` and `RFID_MAX_LENGTH`
+  (both off by default) refuse tags that door controllers can't parse, e.g.
+  26-bit Wiegand, in the admin profile editor and at signup. Tags that already
+  break them are left out of device syncs and logged, instead of breaking the
+  sync.
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.
