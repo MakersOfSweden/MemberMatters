@@ -93,7 +93,7 @@
       </q-card>
     </q-expansion-item>
 
-    <q-dialog v-model="grantDialog">
+    <q-dialog v-model="grantDialog" @show="$refs.memberSelect?.focus()">
       <q-card style="min-width: 350px">
         <q-card-section class="row items-center">
           <div class="text-h6">{{ $t('access.grantAccess') }}</div>
@@ -103,6 +103,7 @@
 
         <q-card-section>
           <q-select
+            ref="memberSelect"
             v-model="selectedMember"
             use-input
             clearable
