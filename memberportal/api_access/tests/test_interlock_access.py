@@ -277,6 +277,20 @@ class TestAccessPermissions:
             ("Store", False),
         ]
 
+    def test_each_interlock_carries_its_description(self, authed_client, member):
+        member.state = "active"
+        member.save()
+        allowed = InterlockFactory(description="Induction: https://wiki.example/lathe")
+        InterlockFactory(description="Ask a trainer")
+        member.interlocks.add(allowed)
+
+        response = authed_client.get(reverse("UserAccessPermissions"))
+
+        assert [i["description"] for i in response.json()["interlocks"]] == [
+            "Induction: https://wiki.example/lathe",
+            "Ask a trainer",
+        ]
+
     def test_hidden_interlocks_are_left_out(self, authed_client):
         InterlockFactory(hidden=True)
 

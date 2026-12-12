@@ -327,6 +327,14 @@ class TestManagedInterlocks:
         assert listed_trainer["userId"] == trainer.user.id
         assert listed_trainer["role"] == TRAINER
 
+    def test_each_interlock_carries_its_description(self, trainer_client, interlock):
+        interlock.description = "Wiki: https://wiki.example/laser"
+        interlock.save()
+
+        (managed,) = trainer_client.get(reverse("ManagedInterlocks")).json()
+
+        assert managed["description"] == "Wiki: https://wiki.example/laser"
+
     def test_interlocks_where_they_only_have_access_are_left_out(
         self, trainer_client, trainer
     ):

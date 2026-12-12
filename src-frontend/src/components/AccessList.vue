@@ -103,6 +103,9 @@
                 <q-item-label lines="1">
                   {{ interlock.name }}
                 </q-item-label>
+                <q-item-label v-if="interlock.description" caption>
+                  <linkified-text :text="interlock.description" />
+                </q-item-label>
                 <q-item-label v-if="interlock.locked_out === true" caption>
                   {{ $t('access.maintenance') }}
                   <div v-if="interlock.access === true">
@@ -135,13 +138,14 @@
 <script>
 import { mapActions, mapGetters } from 'vuex';
 import RefreshDataDialog from '@components/RefreshDataDialog.vue';
+import LinkifiedText from '@components/LinkifiedText.vue';
 import icons from '@icons';
 import { formatDate } from '@mixins/formatMixin';
 import { grantCaption } from '../utils/interlockAccess';
 
 export default {
   name: 'AccessList',
-  components: { RefreshDataDialog },
+  components: { LinkifiedText, RefreshDataDialog },
   props: {
     memberId: {
       type: Number,

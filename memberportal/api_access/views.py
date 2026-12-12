@@ -326,6 +326,7 @@ class ManagedInterlocks(APIView):
                 {
                     "id": mine.interlock.id,
                     "name": mine.interlock.name,
+                    "description": mine.interlock.description,
                     "users": [
                         g.get_object()
                         for g in grants

@@ -1193,6 +1193,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                 interlocks.append(
                     {
                         "name": interlock.name,
+                        "description": interlock.description,
                         "access": True,
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
@@ -1207,6 +1208,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                 interlocks.append(
                     {
                         "name": interlock.name,
+                        "description": interlock.description,
                         "access": False,
                         "id": interlock.id,
                         "locked_out": interlock.locked_out,
