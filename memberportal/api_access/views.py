@@ -320,7 +320,7 @@ class ManagedInterlocks(APIView):
                 # Former members' details stay with the admins.
                 .exclude(profile__state="inactive")
                 .select_related("profile__user", "granted_by__profile")
-                .order_by(F("granted_date").asc(nulls_first=True), "id")
+                .order_by(F("granted_date").desc(nulls_last=True), "-id")
             )
             result.append(
                 {

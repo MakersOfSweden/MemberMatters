@@ -1,6 +1,8 @@
 """Interlock trainers: members an admin trusts to grant and revoke access to
 one interlock, without making them admins."""
 
+import datetime
+
 import pytest
 from django.db import IntegrityError
 from django.urls import reverse
@@ -713,3 +715,35 @@ class TestAdminRolesTab:
         names = [i["name"] for i in admin_client.get(reverse("Interlocks")).json()]
 
         assert names == ["Bandsaw", "Lathe", "Mill"]
+
+
+class TestNewestGrantsFirst:
+    @pytest.fixture
+    def grants(self, interlock):
+        def at(day):
+            return datetime.datetime(2026, 3, day, tzinfo=datetime.timezone.utc)
+
+        old = ProfileFactory(first_name="Old")
+        new = ProfileFactory(first_name="New")
+        legacy = ProfileFactory(first_name="Legacy")
+        middle = ProfileFactory(first_name="Middle")
+        for profile, date in [
+            (old, at(1)),
+            (legacy, None),
+            (new, at(20)),
+            (middle, at(10)),
+        ]:
+            InterlockAccessGrant.objects.create(
+                profile=profile, interlock=interlock, granted_date=date
+            )
+        return ["New", "Middle", "Old", "Legacy"]
+
+    def test_on_the_trainer_page(self, trainer_client, grants):
+        (managed,) = trainer_client.get(reverse("ManagedInterlocks")).json()
+
+        assert [u["name"].split()[0] for u in managed["users"]] == grants
+
+    def test_in_the_admin_roles_tab(self, admin_client, interlock, grants):
+        (entry,) = admin_client.get(reverse("Interlocks")).json()
+
+        assert [m["name"].split()[0] for m in entry["authorisedMembers"]] == grants
