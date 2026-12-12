@@ -401,8 +401,8 @@
               v-model="selectedRoleMembers"
               use-input
               clearable
-              :multiple="roleAssignRole === 'user'"
-              :use-chips="roleAssignRole === 'user'"
+              multiple
+              use-chips
               outlined
               :label="$t('access.searchMembers')"
               :options="roleMemberOptions"
@@ -525,7 +525,7 @@ export default {
       },
       roleAssignDialog: false,
       roleAssignRole: 'user',
-      selectedRoleMembers: null,
+      selectedRoleMembers: [],
       roleMemberOptions: [],
       // A role change is in flight: Enter or a second click mustn't resend it.
       assigning: false,
@@ -845,7 +845,7 @@ export default {
     },
     openRoleAssign(role) {
       this.roleAssignRole = role;
-      this.selectedRoleMembers = role === 'user' ? [] : null;
+      this.selectedRoleMembers = [];
       this.roleMemberOptions = [];
       this.roleAssignDialog = true;
     },
@@ -929,11 +929,8 @@ export default {
   },
   computed: {
     ...mapGetters('adminTools', ['doors', 'interlocks', 'memberbucksDevices']),
-    // The chosen members as a list, whether the select holds one or several.
     roleMembers() {
-      const chosen = this.selectedRoleMembers;
-      if (!chosen) return [];
-      return Array.isArray(chosen) ? chosen : [chosen];
+      return this.selectedRoleMembers ?? [];
     },
     roleAssignLabel() {
       return this.roleAssignRole === 'trainer'
