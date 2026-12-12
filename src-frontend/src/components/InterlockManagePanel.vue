@@ -10,7 +10,6 @@
       v-for="interlock in managedInterlocks"
       :key="interlock.id"
       bordered
-      default-opened
       class="q-mb-md rounded-borders"
     >
       <template v-slot:header>
