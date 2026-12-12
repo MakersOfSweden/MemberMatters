@@ -407,6 +407,7 @@
               option-label="name"
               option-value="id"
               @filter="searchRoleMembers"
+              @keydown.enter="onRoleMemberSearchEnter"
             >
               <template v-slot:option="scope">
                 <q-item v-bind="scope.itemProps">
@@ -469,6 +470,7 @@ import { ref } from 'vue';
 import { useCtrlF } from 'src/composables/search';
 import { formatDate } from '@mixins/formatMixin';
 import {
+  enterAction,
   grantCaption,
   indexOfId,
   membersWithRole,
@@ -840,6 +842,15 @@ export default {
       this.roleMemberOptions = [];
       this.roleAssignDialog = true;
     },
+    onRoleMemberSearchEnter(event) {
+      const action = enterAction(
+        this.$refs.roleMemberSelect?.getOptionIndex() ?? -1,
+        !!this.selectedRoleMember
+      );
+      if (action !== 'submit') return;
+      event.preventDefault();
+      this.confirmRoleAssign();
+    },
     searchRoleMembers(val, update) {
       if (val.trim().length < 2) {
         update(() => {
@@ -859,9 +870,17 @@ export default {
           },
         })
         .then((response) => {
-          update(() => {
-            this.roleMemberOptions = response.data;
-          });
+          update(
+            () => {
+              this.roleMemberOptions = response.data;
+            },
+            (select) => {
+              // Highlight the top match so Enter picks it. This runs after
+              // QSelect has redrawn its menu, which a nextTick would not.
+              if (select.options.length && select.getOptionIndex() === -1)
+                select.moveOptionSelection(1, true);
+            }
+          );
         })
         .catch(() => {
           update(() => {

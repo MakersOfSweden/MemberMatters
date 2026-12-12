@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  enterAction,
   grantCaption,
   indexOfId,
   membersWithRole,
@@ -97,5 +98,20 @@ describe('stepIndex', () => {
 
   it('steps from the fallback when the current device has gone', () => {
     expect(stepIndex(list, 4, 1, 1)).toBe(2);
+  });
+});
+
+describe('enterAction', () => {
+  it('lets a highlighted option be picked first', () => {
+    expect(enterAction(0, false)).toBe('select');
+    expect(enterAction(2, true)).toBe('select');
+  });
+
+  it('submits once someone is chosen and nothing is highlighted', () => {
+    expect(enterAction(-1, true)).toBe('submit');
+  });
+
+  it('does nothing with nobody chosen', () => {
+    expect(enterAction(-1, false)).toBe('nothing');
   });
 });
