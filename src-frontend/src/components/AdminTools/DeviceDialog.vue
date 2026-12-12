@@ -385,7 +385,10 @@
         </q-tab-panel>
       </q-tab-panels>
 
-      <q-dialog v-model="roleAssignDialog">
+      <q-dialog
+        v-model="roleAssignDialog"
+        @show="$refs.roleMemberSelect?.focus()"
+      >
         <q-card style="min-width: 350px">
           <q-card-section class="row items-center">
             <div class="text-h6">{{ roleAssignLabel }}</div>
@@ -394,6 +397,7 @@
           </q-card-section>
           <q-card-section>
             <q-select
+              ref="roleMemberSelect"
               v-model="selectedRoleMember"
               use-input
               clearable
