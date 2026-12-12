@@ -11,7 +11,7 @@ from constance import config
 from constance.codecs import dumps, loads
 from constance.models import Constance as ConstanceSetting
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum, Value, CharField, Count, Max
+from django.db.models import F, Sum, Value, CharField, Count, Max, Prefetch
 from django.db.models.functions import Concat
 from django.db.utils import OperationalError
 from django.shortcuts import get_object_or_404
@@ -28,7 +28,7 @@ from sentry_sdk import capture_exception
 from sentry_sdk import capture_message
 
 from access import models
-from access.models import DoorLog, InterlockLog
+from access.models import DoorLog, InterlockAccessGrant, InterlockLog
 from api_general.models import DashboardCard
 from api_billing.stripe_utils import (
     invoice_subscription_id,
@@ -682,7 +682,16 @@ class Interlocks(APIView):
         return Response({"id": interlock.id}, status=status.HTTP_201_CREATED)
 
     def get(self, request):
-        interlocks = models.Interlock.objects.all()
+        # By name, as the device table sorts them, so Previous/Next in the
+        # device dialog walk the order the admin sees.
+        interlocks = models.Interlock.objects.order_by("name").prefetch_related(
+            Prefetch(
+                "access_grants",
+                queryset=InterlockAccessGrant.objects.select_related(
+                    "profile__user", "granted_by__profile"
+                ).order_by(F("granted_date").asc(nulls_first=True), "id"),
+            )
+        )
 
         def get_interlock(interlock):
             # Calculate total on time
@@ -724,6 +733,9 @@ class Interlocks(APIView):
                 "hiddenToMembers": interlock.hidden,
                 "totalTimeSeconds": total_time_seconds,
                 "userStats": list(stats),
+                "authorisedMembers": [
+                    grant.get_object() for grant in interlock.access_grants.all()
+                ],
             }
 
         return Response(map(get_interlock, interlocks))

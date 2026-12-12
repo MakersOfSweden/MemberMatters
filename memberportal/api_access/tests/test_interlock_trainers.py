@@ -485,3 +485,45 @@ class TestRoleOnAccessScreen:
 
         (entry,) = response.json()["interlocks"]
         assert entry["role"] is None
+
+
+class TestAdminRolesTab:
+    """The admin device dialog's Roles tab reads the admin interlock list."""
+
+    def test_each_interlock_lists_who_may_use_it(
+        self, admin_client, interlock, trainer
+    ):
+        granter = ProfileFactory(first_name="Ada", last_name="Admin")
+        member = ProfileFactory(first_name="Mia", last_name="Member")
+        grant(member, interlock, granted_by=granter.user)
+
+        response = admin_client.get(reverse("Interlocks"))
+
+        (entry,) = response.json()
+        by_user = {m["userId"]: m for m in entry["authorisedMembers"]}
+        assert by_user[trainer.user.id]["role"] == TRAINER
+        assert by_user[member.user.id] == {
+            "userId": member.user.id,
+            "name": "Mia Member",
+            "email": member.user.email,
+            "role": USER,
+            "grantedBy": "Ada Admin",
+            "grantedDate": by_user[member.user.id]["grantedDate"],
+        }
+
+    def test_an_interlock_nobody_may_use_lists_nobody(self, admin_client):
+        InterlockFactory()
+
+        (entry,) = admin_client.get(reverse("Interlocks")).json()
+
+        assert entry["authorisedMembers"] == []
+
+    def test_interlocks_are_listed_by_name(self, admin_client):
+        # Previous/Next in the dialog walks this order, which matches the
+        # device table's default sort.
+        for name in ["Mill", "Bandsaw", "Lathe"]:
+            InterlockFactory(name=name)
+
+        names = [i["name"] for i in admin_client.get(reverse("Interlocks")).json()]
+
+        assert names == ["Bandsaw", "Lathe", "Mill"]
