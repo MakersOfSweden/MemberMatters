@@ -67,3 +67,13 @@ export function stepIndex(
   const from = index === -1 ? fallback : index;
   return (((from + delta) % list.length) + list.length) % list.length;
 }
+
+// What Enter does in a member search: pick the highlighted option if there is
+// one (QSelect does that itself), otherwise submit once someone is chosen.
+export function enterAction(
+  highlightedIndex: number,
+  hasSelection: boolean
+): 'select' | 'submit' | 'nothing' {
+  if (highlightedIndex !== -1) return 'select';
+  return hasSelection ? 'submit' : 'nothing';
+}

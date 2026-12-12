@@ -113,6 +113,7 @@
             option-label="name"
             option-value="id"
             @filter="searchMembers"
+            @keydown.enter="onMemberSearchEnter"
           >
             <template v-slot:option="scope">
               <q-item v-bind="scope.itemProps">
@@ -149,7 +150,7 @@
 <script>
 import icons from '@icons';
 import { formatDate } from '@mixins/formatMixin';
-import { grantCaption } from '../utils/interlockAccess';
+import { enterAction, grantCaption } from '../utils/interlockAccess';
 
 export default {
   name: 'InterlockManagePanel',
@@ -207,6 +208,15 @@ export default {
       this.grantDialog = true;
     },
 
+    onMemberSearchEnter(event) {
+      const action = enterAction(
+        this.$refs.memberSelect?.getOptionIndex() ?? -1,
+        !!this.selectedMember
+      );
+      if (action !== 'submit') return;
+      event.preventDefault();
+      this.confirmGrant();
+    },
     searchMembers(val, update) {
       if (val.trim().length < 2) {
         update(() => {
@@ -219,9 +229,17 @@ export default {
           params: { q: val, exclude_interlock: this.grantInterlock.id },
         })
         .then((response) => {
-          update(() => {
-            this.memberOptions = response.data;
-          });
+          update(
+            () => {
+              this.memberOptions = response.data;
+            },
+            (select) => {
+              // Highlight the top match so Enter picks it. This runs after
+              // QSelect has redrawn its menu, which a nextTick would not.
+              if (select.options.length && select.getOptionIndex() === -1)
+                select.moveOptionSelection(1, true);
+            }
+          );
         })
         .catch(() => {
           update(() => {
