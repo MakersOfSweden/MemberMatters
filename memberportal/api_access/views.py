@@ -345,8 +345,9 @@ class ManagedInterlocks(APIView):
 
 class MemberSearch(APIView):
     """
-    get: Members whose name or email contains ?q= (two characters or more), for
-    admins and trainers picking who to grant access to.
+    get: Members matching ?q= (two characters or more), for admins and trainers
+    picking who to grant access to. Each word of q must appear in the first
+    name, last name or email.
 
     ?exclude_interlock=<id> leaves out members who already hold a grant on
     that interlock, and adding ?exclude_role=<role> narrows that to grants of
@@ -384,11 +385,16 @@ class MemberSearch(APIView):
         if len(q) < 2:
             return Response([])
 
-        profiles = Profile.objects.filter(
-            Q(first_name__icontains=q)
-            | Q(last_name__icontains=q)
-            | Q(user__email__icontains=q)
-        )
+        # Every word has to match a name or the email, so a full name such as
+        # "tess trai" finds Tess Trainer.
+        terms = q.split()
+        profiles = Profile.objects.all()
+        for term in terms:
+            profiles = profiles.filter(
+                Q(first_name__icontains=term)
+                | Q(last_name__icontains=term)
+                | Q(user__email__icontains=term)
+            )
         if not request.user.is_staff:
             # Trainers grant access to current and joining members; former
             # members' details stay with the admins.
@@ -410,7 +416,8 @@ class MemberSearch(APIView):
             .annotate(
                 rank=Case(
                     When(
-                        Q(first_name__istartswith=q) | Q(last_name__istartswith=q),
+                        Q(first_name__istartswith=terms[0])
+                        | Q(last_name__istartswith=terms[0]),
                         then=Value(0),
                     ),
                     default=Value(1),

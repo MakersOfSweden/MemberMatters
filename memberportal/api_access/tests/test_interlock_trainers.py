@@ -398,6 +398,21 @@ class TestMemberSearch:
 
         assert ids[0] == ian.user.id
 
+    @pytest.mark.parametrize("q", ["tess trai", "Trainer Tess", "  tess   trainer "])
+    def test_a_full_name_finds_the_member(self, admin_client, q):
+        tess = ProfileFactory(first_name="Tess", last_name="Trainer")
+        ProfileFactory(first_name="Tess", last_name="Jones")
+        ProfileFactory(first_name="Tom", last_name="Trainer")
+
+        ids = [m["id"] for m in self.search(admin_client, q).json()]
+
+        assert ids == [tess.user.id]
+
+    def test_every_word_must_match_something(self, admin_client):
+        ProfileFactory(first_name="Tess", last_name="Trainer")
+
+        assert self.search(admin_client, "tess smith").json() == []
+
     def test_an_admin_can_search(self, admin_client):
         ProfileFactory(first_name="Zed")
 
