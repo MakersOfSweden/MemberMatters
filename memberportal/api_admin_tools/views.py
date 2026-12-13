@@ -568,6 +568,9 @@ class Doors(APIView):
         if door.locked_out != data.get("maintenanceLockout"):
             locked_out_changed = True
 
+        # Noted before the fields are overwritten below.
+        exempt_signin_changed = door.exempt_signin != data.get("exemptFromSignin")
+
         door.name = data.get("name")
         door.description = data.get("description")
         door.ip_address = data.get("ipAddress")
@@ -600,7 +603,7 @@ class Doors(APIView):
             all_members_added
             or all_members_removed
             or locked_out_changed
-            or door.exempt_signin != data.get("exemptFromSignin")
+            or exempt_signin_changed
         ):
             # once we're done, sync changes to the device
             door.sync()
@@ -778,6 +781,9 @@ class Interlocks(APIView):
         if interlock.locked_out != data.get("maintenanceLockout"):
             locked_out_changed = True
 
+        # Noted before the fields are overwritten below.
+        exempt_signin_changed = interlock.exempt_signin != data.get("exemptFromSignin")
+
         interlock.name = data.get("name")
         interlock.description = data.get("description")
         interlock.ip_address = data.get("ipAddress")
@@ -810,7 +816,7 @@ class Interlocks(APIView):
             all_members_added
             or all_members_removed
             or locked_out_changed
-            or interlock.exempt_signin != data.get("exemptFromSignin")
+            or exempt_signin_changed
         ):
             # once we're done, sync changes to the device
             interlock.sync()
