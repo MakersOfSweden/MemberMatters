@@ -5,6 +5,9 @@ import enGB from './en-GB';
 import enIE from './en-IE';
 import svSE from './sv-SE';
 
+// The language shown when the browser's has no translation.
+export const fallbackLocale = 'en-AU';
+
 export default {
   'en-AU': enAU,
   'en-NZ': enNZ,
