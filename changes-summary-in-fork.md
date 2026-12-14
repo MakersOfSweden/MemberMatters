@@ -143,6 +143,8 @@
   shared fixtures/factories) covering the signup/cancel state machines,
   `can_signup`, `state_locked`, the Stripe webhook, pending invoices and CAPTCHA.
   CI runs it on SQLite and Postgres.
+- Tests for the Prometheus metrics push (`/api/update-prom-metrics/`), which
+  read each gauge back from the registry.
 - **Frontend vitest** setup with a PR workflow.
 - CI also fails on formatting: Black pinned to the version in
   `requirements.txt`, and ESLint/Prettier including fixable errors.
