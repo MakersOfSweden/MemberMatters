@@ -1,6 +1,6 @@
 from django.db import models, transaction
 from django.utils import timezone
-from datetime import timedelta, datetime
+from datetime import timedelta
 from django.utils.translation import gettext
 from django.contrib.auth.models import (
     BaseUserManager,
@@ -478,7 +478,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         "Digital ID Token", default=uuid.uuid4, null=True, blank=True
     )
     digital_id_token_expire = models.DateTimeField(
-        editable=False, default=datetime.now, null=True, blank=True
+        editable=False, default=timezone.now, null=True, blank=True
     )
     created = models.DateTimeField(editable=False)
     modified = models.DateTimeField()

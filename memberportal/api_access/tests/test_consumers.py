@@ -62,6 +62,12 @@ def api_key():
     return AccessControlledDeviceAPIKey.objects.create_key(name="test device")[1]
 
 
+# How long to wait for the consumer to answer. Channels' default is 1 second,
+# which a busy CI runner can miss while the consumer opens its first Postgres
+# connection. A longer wait only slows a test that is already failing.
+WAIT = 10
+
+
 def run(scenario):
     async_to_sync(scenario)()
 
@@ -70,7 +76,7 @@ async def connect(device_type, serial_number):
     communicator = WebsocketCommunicator(
         application, f"/ws/access/{device_type}/{serial_number}"
     )
-    connected, _ = await communicator.connect()
+    connected, _ = await communicator.connect(timeout=WAIT)
     assert connected
     return communicator
 
@@ -79,14 +85,14 @@ async def authenticate(communicator, secret_key):
     await communicator.send_json_to(
         {"command": "authenticate", "secret_key": secret_key}
     )
-    return await communicator.receive_json_from()
+    return await communicator.receive_json_from(timeout=WAIT)
 
 
 async def open_session(device_type, device, secret_key):
     """Connects and authenticates, then reads past what is pushed on connect."""
     communicator = await connect(device_type, device.serial_number)
     assert await authenticate(communicator, secret_key) == {"authorised": True}
-    while (await communicator.receive_json_from())[
+    while (await communicator.receive_json_from(timeout=WAIT))[
         "command"
     ] != "update_device_locked_out":
         pass
@@ -95,14 +101,16 @@ async def open_session(device_type, device, secret_key):
 
 async def send(communicator, message):
     await communicator.send_json_to(message)
-    return await communicator.receive_json_from()
+    return await communicator.receive_json_from(timeout=WAIT)
 
 
 def test_an_unknown_door_is_commissioned_and_turned_away():
     async def scenario():
         communicator = await connect("door", "new-door-1")
-        assert await communicator.receive_output() == {"type": "websocket.close"}
-        await communicator.disconnect()
+        assert await communicator.receive_output(timeout=WAIT) == {
+            "type": "websocket.close"
+        }
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -121,17 +129,17 @@ def test_an_authorised_door_with_a_valid_key_gets_the_card_list(api_key):
         communicator = await connect("door", door.serial_number)
         assert await authenticate(communicator, api_key) == {"authorised": True}
 
-        sync = await communicator.receive_json_from()
+        sync = await communicator.receive_json_from(timeout=WAIT)
         assert sync["command"] == "sync"
         assert sync["tags"] == [member.rfid]
 
-        assert await communicator.receive_json_from() == {
+        assert await communicator.receive_json_from(timeout=WAIT) == {
             "command": "update_device_locked_out",
             "locked_out": False,
         }
 
         assert await send(communicator, {"command": "ping"}) == {"command": "pong"}
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -142,8 +150,10 @@ def test_a_wrong_key_is_refused_and_disconnected(api_key):
     async def scenario():
         communicator = await connect("door", door.serial_number)
         assert await authenticate(communicator, "not-a-key") == {"authorised": False}
-        assert await communicator.receive_output() == {"type": "websocket.close"}
-        await communicator.disconnect()
+        assert await communicator.receive_output(timeout=WAIT) == {
+            "type": "websocket.close"
+        }
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -154,8 +164,10 @@ def test_a_command_before_authenticating_is_refused():
     async def scenario():
         communicator = await connect("door", door.serial_number)
         assert await send(communicator, {"command": "sync"}) == {"authorised": False}
-        assert await communicator.receive_output() == {"type": "websocket.close"}
-        await communicator.disconnect()
+        assert await communicator.receive_output(timeout=WAIT) == {
+            "type": "websocket.close"
+        }
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -176,19 +188,21 @@ def test_commands_from_the_portal_reach_the_door(api_key, channel_layer):
             (door.sync, "sync"),
         ]:
             await sync_to_async(send_command)()
-            assert (await communicator.receive_json_from())["command"] == command
+            assert (await communicator.receive_json_from(timeout=WAIT))[
+                "command"
+            ] == command
 
         # The admin's maintenance lockout: the consumer rereads the door.
         await sync_to_async(Doors.objects.filter(pk=door.pk).update)(locked_out=True)
         await channel_layer.group_send(
             door.serial_number, {"type": "update_device_locked_out"}
         )
-        assert await communicator.receive_json_from() == {
+        assert await communicator.receive_json_from(timeout=WAIT) == {
             "command": "update_device_locked_out",
             "locked_out": True,
         }
 
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -208,14 +222,14 @@ def test_swipes_are_logged_and_acknowledged(api_key):
         assert await send(
             communicator, {"command": "log_access_denied", "card_id": member.rfid}
         ) == {"command": "log_access_denied", "success": True}
-        assert (await communicator.receive_json_from())["command"] == "sync"
+        assert (await communicator.receive_json_from(timeout=WAIT))["command"] == "sync"
 
         # An unknown card is still acknowledged, so the door doesn't retry.
         assert await send(
             communicator, {"command": "log_access", "card_id": "999999999"}
         ) == {"command": "log_access", "success": True}
 
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -231,7 +245,7 @@ def test_disconnecting_is_logged_and_leaves_the_door_group(api_key, channel_laye
 
     async def scenario():
         communicator = await open_session("door", door, api_key)
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -264,7 +278,7 @@ def test_an_interlock_session_runs_from_swipe_to_end(api_key):
             },
         ) == {"command": "interlock_session_end", "success": True}
 
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
         return started["session_id"]
 
     session_id = async_to_sync(scenario)()
@@ -287,7 +301,7 @@ def test_an_interlock_turns_away_a_member_without_access(api_key, sms_outbox):
             communicator,
             {"command": "interlock_session_start", "card_id": member.rfid},
         ) == {"command": "interlock_session_rejected", "reason": "rejected"}
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -304,7 +318,7 @@ def test_reauthenticating_an_interlock_ends_its_open_sessions(api_key):
 
     async def scenario():
         communicator = await open_session("interlock", interlock, api_key)
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
@@ -344,7 +358,7 @@ def test_a_memberbucks_device_debits_a_member(api_key, outbox):
         )
         assert (refused["success"], refused["reason"]) == (False, "insufficient_funds")
 
-        await communicator.disconnect()
+        await communicator.disconnect(timeout=WAIT)
 
     run(scenario)
 
