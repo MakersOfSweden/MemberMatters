@@ -28,6 +28,7 @@
   >
     <template v-slot:top-right>
       <q-input
+        ref="searchInput"
         v-model="filter"
         outlined
         dense
@@ -150,11 +151,18 @@ import KioskForm from '@components/KioskForm.vue';
 import KioskDetails from '@components/KioskDetails.vue';
 import icons from '../icons';
 import formatMixin from '../mixins/formatMixin';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'KioskList',
   components: { KioskForm, KioskDetails },
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       loading: false,

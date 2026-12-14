@@ -42,6 +42,7 @@
             >
               <template v-slot:top-right>
                 <q-input
+                  ref="doorSearch"
                   v-model="filter"
                   outlined
                   dense
@@ -103,6 +104,7 @@
             >
               <template v-slot:top-right>
                 <q-input
+                  ref="interlockSearch"
                   v-model="filter"
                   outlined
                   dense
@@ -129,14 +131,26 @@ import { mapActions, mapGetters } from 'vuex';
 import icons from '../icons';
 import RefreshDataDialog from '@components/RefreshDataDialog.vue';
 import formatMixin from 'src/mixins/formatMixin';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'RecentSwipesList',
   components: { RefreshDataDialog },
   mixins: [formatMixin],
+  setup() {
+    // Each tab panel has its own box. Follow the open tab: while the panels
+    // animate, the one being left is still mounted.
+    const tab = ref('doors');
+    const doorSearch = ref(null);
+    const interlockSearch = ref(null);
+    useCtrlF(() =>
+      tab.value === 'doors' ? doorSearch.value : interlockSearch.value
+    );
+    return { tab, doorSearch, interlockSearch };
+  },
   data() {
     return {
-      tab: 'doors',
       loading: false,
       errorLoading: false,
       updateInterval: null,

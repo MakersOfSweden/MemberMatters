@@ -30,6 +30,7 @@
 
       <template v-slot:top-right>
         <q-input
+          ref="searchInput"
           v-model="filter"
           outlined
           dense
@@ -107,7 +108,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { mapGetters } from 'vuex';
 import icons from '@icons';
 import formatMixin from '@mixins/formatMixin';
@@ -118,6 +119,8 @@ import {
   nextSignupStep,
   SignupStep,
 } from '../../utils/signupSteps';
+import type { QInput } from 'quasar';
+import { useCtrlF } from 'src/composables/search';
 
 interface SignupRow extends MemberProfile {
   requiredSteps: string[];
@@ -126,6 +129,11 @@ interface SignupRow extends MemberProfile {
 export default defineComponent({
   name: 'SignupProgress',
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       members: [] as SignupRow[],
