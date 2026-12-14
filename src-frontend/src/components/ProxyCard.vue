@@ -41,7 +41,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import icons from '../icons';
-import dayjs from 'dayjs';
+import dayjs from '../utils/dayjs';
 
 export default {
   name: 'ProxyCard',
@@ -58,7 +58,7 @@ export default {
     ...mapGetters('config', ['siteOwner']),
     ...mapGetters('profile', ['profile']),
     currentDate() {
-      return dayjs().format('Do MMMM YYYY');
+      return dayjs().format('LL');
     },
     icons() {
       return icons;
