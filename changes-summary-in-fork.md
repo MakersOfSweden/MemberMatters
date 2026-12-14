@@ -204,6 +204,10 @@
   26-bit Wiegand, in the admin profile editor and at signup. Tags that already
   break them are left out of device syncs and logged, instead of breaking the
   sync.
+- **Stats charts keep each point on its date**: when a state is missing from
+  the early snapshots (e.g. no active subscriptions until months in), its
+  points no longer slide left onto the first dates, which made the line seem
+  to stop partway. Dates where a state wasn't counted show a gap.
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.

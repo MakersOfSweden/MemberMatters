@@ -11,6 +11,7 @@
 
 <script>
 import formatMixin from 'src/mixins/formatMixin';
+import { buildMetricsSeries, formatCount } from 'src/utils/metricsSeries';
 
 export default {
   name: 'MetricsGraph',
@@ -68,37 +69,16 @@ export default {
         yaxis: {
           min: 0,
           labels: {
-            formatter: function (val) {
-              return val.toFixed(0);
-            },
+            formatter: formatCount,
           },
         },
       };
     },
     series() {
-      let states = {};
-      this.metricsData.map((item) => {
-        if (Array.isArray(item.data)) {
-          item.data.forEach((state) => {
-            if (!state?.state && !state?.type) return;
-            if (states[state?.state ?? state?.type] === undefined) {
-              states[state?.state ?? state?.type] = [];
-            }
-            states[state?.state ?? state?.type].push(state.total);
-          });
-        } else {
-          if (states['value'] === undefined) {
-            states['value'] = [];
-          }
-          states['value'].push(item.data.value);
-        }
-      });
-      return Object.keys(states).map((state) => {
-        return {
-          name: this.$t('stats.labels.' + state),
-          data: states[state],
-        };
-      });
+      return buildMetricsSeries(this.metricsData).map(({ key, data }) => ({
+        name: this.$t('stats.labels.' + key),
+        data,
+      }));
     },
   },
 };
