@@ -1,0 +1,111 @@
+"""The transition table: what every event does in every status, written out here
+a second time so that a change to the table has to change this file too."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from subscriptions.transitions import Event, Outcome, Status, decide, status_of
+
+E, O = Event, Outcome
+
+#                             none                pending          active            cancelling        cancelled
+EXPECTED = {
+    E.SIGN_UP: (O.START, O.REFUSE, O.REFUSE, O.REFUSE, O.REFUSE),
+    E.CANCEL: (O.REFUSE, O.END, O.TO_CANCELLING, O.NOTHING, O.TO_CANCELLING),
+    E.RESUME: (O.REFUSE, O.REFUSE, O.REFUSE, O.TO_ACTIVE, O.REFUSE),
+    E.ADMIN_CANCEL_AT_PERIOD_END: (
+        O.DEACTIVATE_ONLY,
+        O.TO_CANCELLING,
+        O.TO_CANCELLING,
+        O.TO_CANCELLING,
+        O.TO_CANCELLING,
+    ),
+    E.ADMIN_CANCEL_NOW: (O.DEACTIVATE_ONLY, O.END, O.END, O.END, O.END),
+    E.PAYMENT: (O.NOTHING, O.TO_ACTIVE, O.NOTHING, O.NOTHING, O.TO_ACTIVE),
+    E.ENDED: (O.NOTHING, O.END, O.END, O.END, O.END),
+}
+
+# Profile columns giving each status: (subscription_status, plan, Stripe ID).
+COLUMNS = {
+    Status.NONE: ("inactive", None, None),
+    Status.PENDING: ("pending", 1, "sub_1"),
+    Status.ACTIVE: ("active", 1, "sub_1"),
+    Status.CANCELLING: ("cancelling", 1, "sub_1"),
+    Status.CANCELLED: ("inactive", 1, "sub_1"),
+}
+
+STATUSES = list(COLUMNS)
+
+
+def profile(subscription_status, plan_id, subscription_id):
+    return SimpleNamespace(
+        pk=1,
+        subscription_status=subscription_status,
+        membership_plan_id=plan_id,
+        stripe_subscription_id=subscription_id,
+    )
+
+
+CELLS = [
+    (event, status, outcomes[column])
+    for event, outcomes in EXPECTED.items()
+    for column, status in enumerate(STATUSES)
+]
+
+
+@pytest.mark.parametrize("event, status, expected", CELLS)
+def test_every_event_in_every_status(event, status, expected):
+    assert decide(profile(*COLUMNS[status]), event) is expected
+
+
+def test_every_event_is_covered():
+    assert set(EXPECTED) == set(Event)
+
+
+@pytest.mark.parametrize(
+    "columns, expected",
+    [
+        (("inactive", None, None), Status.NONE),
+        (("inactive", None, ""), Status.NONE),
+        (("inactive", 1, None), Status.CANCELLED),
+        (("inactive", None, "sub_1"), Status.CANCELLED),
+        (("pending", None, None), Status.PENDING),
+        (("active", None, ""), Status.ACTIVE),
+        (("cancelling", 1, "sub_1"), Status.CANCELLING),
+    ],
+)
+def test_the_status_comes_from_the_columns(columns, expected):
+    assert status_of(profile(*columns)) is expected
+
+
+class TestWithoutAStripeId:
+    """An event that acts on a subscription through Stripe needs its ID; the
+    ID never chooses the outcome."""
+
+    @pytest.mark.parametrize(
+        "event, status",
+        [
+            (E.CANCEL, Status.PENDING),
+            (E.CANCEL, Status.ACTIVE),
+            (E.CANCEL, Status.CANCELLING),
+            (E.CANCEL, Status.CANCELLED),
+            (E.RESUME, Status.CANCELLING),
+            (E.ADMIN_CANCEL_AT_PERIOD_END, Status.ACTIVE),
+            (E.ADMIN_CANCEL_AT_PERIOD_END, Status.CANCELLED),
+            (E.ADMIN_CANCEL_NOW, Status.ACTIVE),
+            (E.ADMIN_CANCEL_NOW, Status.CANCELLED),
+        ],
+    )
+    def test_is_refused(self, event, status):
+        subscription_status, plan_id, _ = COLUMNS[status]
+
+        assert decide(profile(subscription_status, plan_id, ""), event) is O.REFUSE
+
+    def test_a_sign_up_needs_none(self):
+        assert decide(profile("inactive", None, None), E.SIGN_UP) is O.START
+
+    def test_an_admin_cancel_with_no_subscription_deactivates(self):
+        decided = decide(profile("inactive", None, None), E.ADMIN_CANCEL_NOW)
+
+        assert decided is O.DEACTIVATE_ONLY
