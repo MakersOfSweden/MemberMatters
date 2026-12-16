@@ -12,6 +12,7 @@ Welcome to MemberMatters' documentation!
    :glob:
 
    *
+   design/subscriptions/*
 
 
 Indices and tables
