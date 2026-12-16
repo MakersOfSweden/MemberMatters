@@ -36,13 +36,20 @@
   Profile (`stripe_subscription_id`, `subscription_status`, `membership_plan`)
   stay as a mirror of the current row with one writer,
   `subscriptions/records.py`, so everything reading them works unchanged. This
-  is the first step of the subscription rework and changes no behaviour.
+  is the first step of the subscription rework.
 - A data migration fills the table from the columns; `manage.py
   adopt_billing_columns` catches up after going back to an older version
   without restoring the database. Subscriptions show read-only in the Django
   admin, and editing a member's billing columns there updates their rows.
 - The billing integrity check reads the table as a second source and reports
   where it disagrees with the columns or with itself.
+- One transition table (`subscriptions/transitions.py`) decides which plan
+  change is allowed in which state, for members, admins and Stripe's webhooks
+  alike. Behaviour changes only for inconsistent billing columns: a plan can be
+  resumed only while it is cancelling, a command that needs the Stripe
+  subscription is refused when the columns lack its ID, and a payment or cancel
+  for a subscription the columns say has ended starts a new row instead of
+  reopening the old one. The design is in `docs/design/subscriptions/`.
 
 ## Membership signup & lifecycle rework
 

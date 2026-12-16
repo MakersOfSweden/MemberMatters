@@ -68,23 +68,38 @@ every difference it reports is a defect, not a planned change.
 **D7. One transition table is the only source of what is allowed in which state.**
 It maps each state and event to a result or a refusal. The writer refuses anything
 the table does not allow, and the views consult it before calling Stripe. Lands in
-phase 1a, matching the rules of the older code exactly.
+phase 1a. It keeps the rules of the older code, except where D8, D9 and D10 change
+them.
 
 **D8. The state decides which command applies, not the subscription ID.** Whether a
 Stripe subscription ID exists says nothing about whether cancel or resume is the
-right command. A live subscription without one is a data error: the billing check
-reports it, and the command is refused. A missing plan is an error. Lands in phase
-1a, with D7.
+right command. A member or admin command that acts on an existing subscription
+calls Stripe with its ID, so without one the command is refused as a data error,
+which the billing check reports. A missing plan is an error. Lands in phase 1a,
+with D7.
 
-**D9. A payment for a current subscription that is cancelled starts a new
-subscription.** The cancelled row stays cancelled (D1). The columns end up as the
-older code leaves them, so this lands in phase 1a (D5).
+This changes what members and admins see only where the columns are
+inconsistent:
+
+- A cancelling subscription without a Stripe ID can no longer be resumed into a
+  new Stripe subscription.
+- An admin's cancel of a member whose columns name a plan or a live status but no
+  Stripe ID is refused. It used to deactivate the member and leave the columns.
+- A member whose columns name a plan, a Stripe subscription or a live status cannot
+  sign up. Only the plan used to block a signup.
+
+**D9. An event that would make a cancelled current subscription live starts a new
+subscription.** That is a payment, a member's cancel, and an admin's cancel at
+period end: each takes the Stripe subscription the columns name to `active` or
+`cancelling`. The cancelled row stays cancelled (D1), and the new row has the same
+plan and Stripe ID. The columns end up as the older code leaves them, so this
+lands in phase 1a (D5).
 
 **D10. A subscription can be resumed only while it is `cancelling`.** That is, while
 Stripe has it set to cancel at the end of the period. After it has ended, the member
 signs up again. This removes the path that starts a new subscription when a member
-with a plan but no subscription ID asks to resume. Visible to members, so it lands
-before phase 2 (D6).
+with a plan but no subscription ID asks to resume. Lands in phase 1a, so that the
+state alone decides every command (D8).
 
 **D11. A member may resume a cancellation made by an admin.** An admin who wants to
 stop a member from resuming or signing up locks the member.

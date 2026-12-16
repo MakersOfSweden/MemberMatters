@@ -41,17 +41,23 @@ until phase 1b derives the status from payments.
 ## Transitions
 
 Each column is the state of the member's current subscription before the event;
-"none" means the member has no current subscription.
+"none" means the member has no current subscription. The table is
+`subscriptions/transitions.py`; this one says the same in words.
 
-| Event | none | `pending` | `active` | `cancelling` |
-| --- | --- | --- | --- | --- |
-| Member signs up | Starts one: `active` (card) or `pending` (invoice) | Refused | Refused | Refused |
-| Member cancels | Refused | Ends it now: `cancelled` | `cancelling` | Stays `cancelling`; succeeds |
-| Member resumes | Refused (D10) | Refused | Refused | `active` |
-| Admin cancels at period end | Nothing to change; the member is deactivated | `cancelling` | `cancelling` | Stays `cancelling` |
-| Admin cancels now | Nothing to change; the member is deactivated | `cancelled` | `cancelled` | `cancelled` |
-| Stripe: invoice paid | Not current; admins are told about the payment | `active` | No change | No change |
-| Stripe: subscription deleted | Not current; ignored | `cancelled` | `cancelled` | `cancelled` |
+A current subscription is `cancelled` only in data from before the
+`Subscription` table: Profile columns that say `inactive` but still name a plan or
+a Stripe subscription. The billing check reports each one as
+`current_subscription_cancelled`, and an admin corrects it (D14).
+
+| Event | none | `pending` | `active` | `cancelling` | `cancelled` |
+| --- | --- | --- | --- | --- | --- |
+| Member signs up | Starts one: `active` (card) or `pending` (invoice) | Refused | Refused | Refused | Refused |
+| Member cancels | Refused | Ends it now: `cancelled` | `cancelling` | Stays `cancelling`; succeeds | A new subscription, `cancelling` (D9) |
+| Member resumes | Refused | Refused | Refused | `active` | Refused (D10) |
+| Admin cancels at period end | Nothing to change; the member is deactivated | `cancelling` | `cancelling` | Stays `cancelling` | A new subscription, `cancelling` (D9) |
+| Admin cancels now | Nothing to change; the member is deactivated | `cancelled` | `cancelled` | `cancelled` | Ends it; no current subscription |
+| Stripe: invoice paid | Not current; admins are told about the payment | `active` | No change | No change | A new subscription, `active` (D9) |
+| Stripe: subscription deleted | Not current; ignored | `cancelled` | `cancelled` | `cancelled` | Ends it; no current subscription |
 
 Two more Stripe events change no state. `invoice.payment_failed` emails the member.
 `customer.subscription.updated` sends an invoice-billed member a reminder once
@@ -59,35 +65,25 @@ their invoice is past due, unless the member is locked.
 
 Rules about the table:
 
-- **The state alone decides whether an event is allowed** (D8). Whether a Stripe
-  subscription ID exists does not choose the command. A live subscription without
-  one is a data error: the billing check reports it, and the command is refused. A
-  missing plan is an error. *Decided, phase 1a.* The current code checks the Profile
-  columns in each view, some of them on the subscription ID.
 - **One table in the code is the only source of these rules** (D7). The writer,
   `subscriptions/records.py`, refuses any event the table does not allow, and the
-  views consult the table before calling Stripe. *Decided, phase 1a.*
-- **Resuming is possible only while `cancelling`** (D10). *Decided, before phase 2.*
-  The current code gives a member with a plan but no subscription ID a new
-  subscription when they ask to resume.
+  views and webhooks consult the table before calling Stripe. *Implemented.*
+- **The state alone decides whether an event is allowed** (D8). Whether a Stripe
+  subscription ID exists does not choose the command. A member's or admin's command
+  that acts on an existing subscription calls Stripe with its ID, so without one it
+  is refused as a data error, which the billing check reports
+  (`status_without_subscription`). A missing plan is an error. *Implemented.*
+- **A cancelled subscription is never live again** (D9). An event that would make
+  one live starts a new subscription with the same plan and Stripe ID, and the
+  cancelled row stays cancelled. *Implemented.*
+- **Resuming is possible only while `cancelling`** (D10). After a subscription has
+  ended, the member signs up again. *Implemented.*
 - **A member may resume a cancellation made by an admin** (D11). An admin who wants
   to stop that locks the member. *Implemented.*
 - **Stripe events about a subscription other than the member's current one are
   ignored**, except a paid subscription invoice, which admins are told about.
   *Implemented.* Phase 1b changes this: webhooks act on the subscription the event
   names.
-
-### A current subscription that is cancelled
-
-A member's current subscription can be `cancelled` only in data from before the
-table: Profile columns that say `inactive` but still hold a Stripe subscription ID.
-The billing check reports each one as `current_subscription_cancelled`, and an admin
-corrects it (D14). Until then:
-
-- A paid invoice for it starts a new subscription, and the old row stays cancelled
-  (D9). *Decided, phase 1a.* The current code sets the old row back to `active`.
-- Resuming is refused, because the subscription is not `cancelling`. *Implemented.*
-- Signing up is refused, because the plan column is still set. *Implemented.*
 
 ## Stripe calls
 
@@ -142,9 +138,6 @@ Decided rules the current code does not follow yet.
 
 | Rule | Current code | Lands in |
 | --- | --- | --- |
-| D9: a payment never revives a cancelled subscription | Sets the current cancelled row back to `active` | Phase 1a |
-| D7, D8: one table decides, by state | Each view checks the columns, some on the subscription ID | Phase 1a |
-| D10: resuming only while `cancelling` | Gives a member with a plan but no subscription ID a new subscription | Before phase 2 |
 | D13: "Become a member again" | Shows the plan picker without that wording | Before phase 2 |
 
 ## Out of scope
