@@ -6,6 +6,9 @@ which writes the three Profile columns every reader still uses:
 membership_plan, stripe_subscription_id and subscription_status. Nothing else
 assigns those columns.
 
+Each change names the event that causes it, and is refused unless the
+transition table (transitions.py) allows it for the member's status.
+
 Callers hold the member's Profile row lock (select_for_update) and pass that
 locked instance. Nothing here takes a lock of its own.
 
@@ -22,7 +25,9 @@ import logging
 from django.db.models import Q
 from django.utils import timezone
 
+from . import transitions
 from .models import Subscription
+from .transitions import Event, Outcome
 
 logger = logging.getLogger("billing")
 
@@ -37,10 +42,6 @@ STATE_FOR_STATUS = {
 }
 
 MIRRORED_FIELDS = ("membership_plan", "stripe_subscription_id", "subscription_status")
-
-
-class NoCurrentSubscription(Exception):
-    """A change was asked for on a member with no current subscription."""
 
 
 def mirror_values(subscription):
@@ -60,11 +61,7 @@ def mirror_values(subscription):
 
 def has_billing_columns(profile):
     """Whether the mirrored columns describe a subscription at all."""
-    return (
-        bool(profile.stripe_subscription_id)
-        or profile.subscription_status != "inactive"
-        or profile.membership_plan_id is not None
-    )
+    return transitions.status_of(profile) is not transitions.Status.NONE
 
 
 def has_billing_columns_q():
@@ -168,25 +165,20 @@ def sync_profile_mirror(profile):
     profile.save(update_fields=["current_subscription", *MIRRORED_FIELDS])
 
 
-def _current(profile, now):
+def _require(profile, event, outcome, now):
+    """Adopt the columns, then refuse unless `event` has `outcome`."""
     adopt_profile_columns(profile, now)
-    if profile.current_subscription is None:
-        raise NoCurrentSubscription(
-            f"Profile {profile.pk} has no current subscription."
-        )
-    return profile.current_subscription
+    decided = transitions.decide(profile, event)
+    if decided is not outcome:
+        raise transitions.TransitionRefused(profile, event, decided)
 
 
 def start(profile, *, external_ref, plan, billing_method, status, now=None):
-    """Record a subscription the member has just taken out, as their current one.
-
-    `status` is the Profile.subscription_status it starts with. A subscription
-    still current is closed, as the new one replaces it.
+    """Record a subscription the member has just signed up for, as their current
+    one. `status` is the Profile.subscription_status it starts with.
     """
     now = now or timezone.now()
-    adopt_profile_columns(profile, now)
-    if profile.current_subscription is not None:
-        _close(profile.current_subscription, now)
+    _require(profile, Event.SIGN_UP, Outcome.START, now)
 
     subscription = Subscription(
         payer=profile,
@@ -202,35 +194,44 @@ def start(profile, *, external_ref, plan, billing_method, status, now=None):
     return subscription
 
 
-def _change_status(profile, status, now):
-    current = _current(profile, now or timezone.now())
+def _change_status(profile, event, outcome, status, now):
+    now = now or timezone.now()
+    _require(profile, event, outcome, now)
+    current = profile.current_subscription
+    if current.state == Subscription.State.CANCELLED:
+        # A cancelled subscription is never live again (D9): a new one takes
+        # its place, for the same plan and Stripe subscription, so the columns
+        # end up as the code before the table left them.
+        current = Subscription(
+            payer=profile,
+            plan_id=current.plan_id,
+            external_ref=current.external_ref,
+            billing_method=current.billing_method,
+            started_at=now,
+        )
+        profile.current_subscription = current
     _set_status(current, status)
     _save(current)
     sync_profile_mirror(profile)
     return current
 
 
-def mark_cancelling(profile, now=None):
-    """The member's current subscription is set to end with its paid period."""
-    return _change_status(profile, "cancelling", now)
+def mark_cancelling(profile, event, now=None):
+    """The member's subscription is set to end with its paid period."""
+    return _change_status(profile, event, Outcome.TO_CANCELLING, "cancelling", now)
 
 
-def mark_active(profile, now=None):
-    """The member's current subscription runs on: resumed, or paid for."""
-    return _change_status(profile, "active", now)
+def mark_active(profile, event, now=None):
+    """The member's subscription runs on: resumed, or paid for."""
+    return _change_status(profile, event, Outcome.TO_ACTIVE, "active", now)
 
 
-def end(profile, now=None):
-    """End the member's current subscription, and return it.
-
-    The columns are cleared even when there was nothing current, as the code
-    before this table always cleared them.
-    """
+def end(profile, event, now=None):
+    """End the member's current subscription now, and return it."""
     now = now or timezone.now()
-    adopt_profile_columns(profile, now)
+    _require(profile, event, Outcome.END, now)
     ended = profile.current_subscription
-    if ended is not None:
-        _close(ended, now)
+    _close(ended, now)
     profile.current_subscription = None
     sync_profile_mirror(profile)
     return ended

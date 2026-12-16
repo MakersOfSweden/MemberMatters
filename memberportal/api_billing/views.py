@@ -9,7 +9,8 @@ from profile.models import (
     CancelTriggeredBy,
 )
 from api_admin_tools.models import *
-from subscriptions import records
+from subscriptions import records, transitions
+from subscriptions.transitions import Event, Outcome
 from .models import ProcessedStripeEvent
 from .webhook_handlers import (
     HANDLERS,
@@ -466,8 +467,8 @@ class PaymentPlanSignup(StripeAPIView):
                     status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 )
 
-        # Lock so concurrent signups serialize and the second one sees
-        # membership_plan set, returning 409 instead of creating a second sub.
+        # Lock so concurrent signups serialize and the second one sees the
+        # first subscription, returning 409 instead of creating a second sub.
         with transaction.atomic():
             locked_profile = Profile.objects.select_for_update().get(
                 pk=request.user.profile.pk
@@ -482,7 +483,7 @@ class PaymentPlanSignup(StripeAPIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            if locked_profile.membership_plan:
+            if transitions.decide(locked_profile, Event.SIGN_UP) is not Outcome.START:
                 return Response({"success": False}, status=status.HTTP_409_CONFLICT)
 
             new_subscription, error_response = self.create_subscription(
@@ -944,8 +945,8 @@ def _email_admin_cancel_failed(user):
 
 class PaymentPlanResume(StripeAPIView):
     """
-    post: resumes a member's cancelling subscription, or re-creates one
-    against their existing membership_plan if no subscription is live.
+    post: resumes a member's cancelling subscription. Only a subscription that
+    is cancelling can be resumed; after it has ended, the member signs up again.
     """
 
     def post(self, request):
@@ -955,90 +956,10 @@ class PaymentPlanResume(StripeAPIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        current_plan = request.user.profile.membership_plan
-
-        if not current_plan:
+        if not request.user.profile.membership_plan:
             return _no_plan_response(request.user)
 
-        if not request.user.profile.stripe_subscription_id:
-            return self._resume_by_recreating(request, current_plan)
-
         return self._resume_cancelling(request)
-
-    def _resume_by_recreating(self, request, current_plan):
-        request.user.log_event(
-            "Member tried to resume a payment plan that doesn't exist - creating it.",
-            "stripe",
-        )
-
-        billing_method = request.user.profile.billing_method
-        if billing_method == "invoice":
-            ok, err = ensure_stripe_customer(request.user)
-            if not ok:
-                return Response(
-                    {"success": False, "message": err},
-                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
-                )
-
-        # Lock so two concurrent resume clicks don't both create a
-        # subscription. Mirrors PaymentPlanSignup.post.
-        with transaction.atomic():
-            locked_profile = Profile.objects.select_for_update().get(
-                pk=request.user.profile.pk
-            )
-
-            # Re-check under the row lock — see PaymentPlanSignup.post for
-            # the orphan-Stripe-sub rationale.
-            if locked_profile.state_locked:
-                return Response(
-                    {"success": False, "message": "billing.stateLocked"},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
-
-            if locked_profile.stripe_subscription_id:
-                return Response({"success": False}, status=status.HTTP_409_CONFLICT)
-
-            (
-                new_subscription,
-                error_response,
-            ) = PaymentPlanSignup().create_subscription(
-                request, current_plan, billing_method
-            )
-            if error_response is not None:
-                return error_response
-
-            if new_subscription.status == "active":
-                locked_profile.pending_signup_email_sent = False
-                locked_profile.save(update_fields=["pending_signup_email_sent"])
-                records.start(
-                    locked_profile,
-                    external_ref=new_subscription.id,
-                    plan=locked_profile.membership_plan,
-                    billing_method=billing_method,
-                    status="pending" if billing_method == "invoice" else "active",
-                )
-
-                request.user.log_event(
-                    "Successfully created subscription in Stripe.",
-                    "stripe",
-                    "",
-                )
-
-        if new_subscription.status == "active":
-            # Outside the atomic so complete_signup can take its own lock.
-            locked_profile.complete_signup(SignupTriggeredBy.SUBSCRIPTION_CREATED)
-            return Response({"success": True})
-
-        request.user.log_event(
-            f"Failed to create subscription in Stripe with status {new_subscription.status}.",
-            "stripe",
-            "",
-        )
-
-        # Cancel the non-active sub so a retry doesn't duplicate it.
-        _cancel_failed_subscription(request.user, new_subscription.id)
-
-        return Response({"success": False, "message": "signup.subscriptionFailed"})
 
     def _resume_cancelling(self, request):
         # Lock so a concurrent webhook can't null stripe_subscription_id
@@ -1049,12 +970,12 @@ class PaymentPlanResume(StripeAPIView):
                 pk=request.user.profile.pk
             )
 
-            # Status must actually be "cancelling" — otherwise we'd be
-            # sending the misleading "resumed cancelling plan" admin
-            # email on an already-active sub.
+            # Only a cancelling subscription can be resumed — otherwise we'd
+            # be sending the misleading "resumed cancelling plan" admin email
+            # on an already-active sub.
             if (
-                not locked_profile.stripe_subscription_id
-                or locked_profile.subscription_status != "cancelling"
+                transitions.decide(locked_profile, Event.RESUME)
+                is not Outcome.TO_ACTIVE
             ):
                 return Response(
                     {"success": False, "message": "paymentPlan.notExists"},
@@ -1082,7 +1003,7 @@ class PaymentPlanResume(StripeAPIView):
                 if modified_subscription.cancel_at_period_end:
                     failed = True
                 else:
-                    records.mark_active(locked_profile)
+                    records.mark_active(locked_profile, Event.RESUME)
 
                     subject = f"{request.user.get_full_name()} resumed their cancelling membership plan."
                     request.user.log_event(subject, "stripe")
@@ -1137,7 +1058,9 @@ class PaymentPlanCancel(StripeAPIView):
         if not request.user.profile.membership_plan:
             return _no_plan_response(request.user)
 
-        if request.user.profile.subscription_status == "pending":
+        # A pending signup ends at once; anything else is cancelled at the
+        # end of the period.
+        if transitions.decide(request.user.profile, Event.CANCEL) is Outcome.END:
             return self._cancel_pending(request)
         return self._cancel_active(request)
 
@@ -1151,12 +1074,9 @@ class PaymentPlanCancel(StripeAPIView):
                 pk=request.user.profile.pk
             )
 
-            # Re-read under the lock — a webhook may have flipped us
+            # Decide again under the lock — a webhook may have flipped us
             # out of "pending" between the outer check and the lock.
-            if (
-                locked_profile.subscription_status != "pending"
-                or not locked_profile.stripe_subscription_id
-            ):
+            if transitions.decide(locked_profile, Event.CANCEL) is not Outcome.END:
                 return Response(
                     {"success": False, "message": "paymentPlan.notExists"},
                     status=status.HTTP_409_CONFLICT,
@@ -1167,7 +1087,7 @@ class PaymentPlanCancel(StripeAPIView):
             # billing_method is intentionally preserved — keeping the
             # member's prior preference simplifies a future flow that
             # lets them switch billing method directly.
-            records.end(locked_profile)
+            records.end(locked_profile, Event.CANCEL)
 
             cancelled_subject = (
                 f"{request.user.get_full_name()} cancelled their pending "
@@ -1289,15 +1209,17 @@ class PaymentPlanCancel(StripeAPIView):
                 pk=request.user.profile.pk
             )
 
-            if not locked_profile.stripe_subscription_id:
+            outcome = transitions.decide(locked_profile, Event.CANCEL)
+
+            # Already scheduled to cancel — treat a repeat request as a no-op.
+            if outcome is Outcome.NOTHING:
+                return Response({"success": True})
+
+            if outcome is not Outcome.TO_CANCELLING:
                 return Response(
                     {"success": False, "message": "paymentPlan.notExists"},
                     status=status.HTTP_409_CONFLICT,
                 )
-
-            # Already scheduled to cancel — treat a repeat request as a no-op.
-            if locked_profile.subscription_status == "cancelling":
-                return Response({"success": True})
 
             # StripeError must be caught so the atomic commits cleanly and
             # the failure-email helper outside this block can fire.
@@ -1318,7 +1240,7 @@ class PaymentPlanCancel(StripeAPIView):
                 if not modified_subscription.cancel_at_period_end:
                     failed = True
                 else:
-                    records.mark_cancelling(locked_profile)
+                    records.mark_cancelling(locked_profile, Event.CANCEL)
 
                     cancel_subject = (
                         f"{request.user.get_full_name()} requested to cancel "

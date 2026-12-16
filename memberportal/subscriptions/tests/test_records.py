@@ -1,12 +1,13 @@
 """The single writer: every function leaves the Profile columns exactly as the
 code before the Subscription table did, None versus "" included, and the rows
-saying the same."""
+saying the same. Each change is refused unless the transition table allows it."""
 
 import pytest
 
 from profile.models import Profile
 from subscriptions import records
 from subscriptions.models import Subscription
+from subscriptions.transitions import Event, TransitionRefused
 from tests.factories import PaymentPlanFactory, ProfileFactory
 
 pytestmark = pytest.mark.django_db
@@ -59,25 +60,21 @@ class TestStart:
         assert started.started_at is not None
         assert started.version == 1
 
-    def test_replaces_a_subscription_still_current(self):
-        # A member resuming a plan whose subscription is gone: the old code
-        # overwrote the subscription id and kept the plan.
-        member = subscribed(status="inactive", subscription_id=None)
-        plan = member.membership_plan
-        member = locked(member)
+    @pytest.mark.parametrize("status", ["pending", "active", "cancelling", "inactive"])
+    def test_is_refused_while_the_member_has_a_subscription(self, status):
+        member = subscribed(status=status)
+        before = columns(member)
 
-        started = records.start(
-            member,
-            external_ref="sub_new",
-            plan=member.membership_plan,
-            billing_method="card",
-            status="active",
-        )
+        with pytest.raises(TransitionRefused):
+            records.start(
+                locked(member),
+                external_ref="sub_new",
+                plan=PaymentPlanFactory(),
+                billing_method="card",
+                status="active",
+            )
 
-        assert columns(member) == (plan.pk, "sub_new", "active")
-        old = member.subscriptions.exclude(pk=started.pk).get()
-        assert old.state == Subscription.State.CANCELLED
-        assert old.cancelled_at is not None
+        assert columns(member) == before
 
 
 class TestStatusChanges:
@@ -85,7 +82,7 @@ class TestStatusChanges:
         member = subscribed()
         plan_id = member.membership_plan_id
 
-        current = records.mark_cancelling(locked(member))
+        current = records.mark_cancelling(locked(member), Event.CANCEL)
 
         assert columns(member) == (plan_id, "sub_1", "cancelling")
         assert current.state == Subscription.State.CANCELLING
@@ -94,7 +91,7 @@ class TestStatusChanges:
         member = subscribed(status="cancelling")
         plan_id = member.membership_plan_id
 
-        current = records.mark_active(locked(member))
+        current = records.mark_active(locked(member), Event.RESUME)
 
         assert columns(member) == (plan_id, "sub_1", "active")
         assert current.state == Subscription.State.ACTIVE
@@ -109,21 +106,71 @@ class TestStatusChanges:
     def test_each_write_bumps_the_version(self):
         member = subscribed()
 
-        first = records.mark_cancelling(locked(member)).version
-        second = records.mark_active(locked(member)).version
+        first = records.mark_cancelling(locked(member), Event.CANCEL).version
+        second = records.mark_active(locked(member), Event.RESUME).version
 
         assert second == first + 1
 
     def test_needs_a_current_subscription(self):
-        with pytest.raises(records.NoCurrentSubscription):
-            records.mark_cancelling(locked(ProfileFactory()))
+        with pytest.raises(TransitionRefused):
+            records.mark_cancelling(locked(ProfileFactory()), Event.CANCEL)
+
+    def test_is_refused_where_the_table_says_so(self):
+        member = subscribed(status="active")
+        before = columns(member)
+
+        with pytest.raises(TransitionRefused):
+            records.mark_active(locked(member), Event.RESUME)
+
+        assert columns(member) == before
+
+
+class TestACancelledSubscriptionIsNeverRevived:
+    """Columns saying inactive while still naming a subscription: the current
+    subscription is cancelled, and an event that would make it live starts a
+    new one instead (D9)."""
+
+    @pytest.mark.parametrize(
+        "change, event, status",
+        [
+            (records.mark_active, Event.PAYMENT, "active"),
+            (records.mark_cancelling, Event.CANCEL, "cancelling"),
+            (records.mark_cancelling, Event.ADMIN_CANCEL_AT_PERIOD_END, "cancelling"),
+        ],
+    )
+    def test_a_new_subscription_takes_its_place(self, change, event, status):
+        member = subscribed(status="inactive", billing_method="invoice")
+        plan_id = member.membership_plan_id
+        records.adopt_profile_columns(locked(member))
+        old = Profile.objects.get(pk=member.pk).current_subscription
+
+        new = change(locked(member), event)
+
+        assert new.pk != old.pk
+        assert Profile.objects.get(pk=member.pk).current_subscription == new
+        assert (new.external_ref, new.plan_id, new.billing_method) == (
+            "sub_1",
+            plan_id,
+            "invoice",
+        )
+        assert new.legacy_status == status
+        assert new.started_at is not None
+        old.refresh_from_db()
+        assert old.state == Subscription.State.CANCELLED
+        assert columns(member) == (plan_id, "sub_1", status)
+
+    def test_a_resume_is_refused(self):
+        member = subscribed(status="inactive")
+
+        with pytest.raises(TransitionRefused):
+            records.mark_active(locked(member), Event.RESUME)
 
 
 class TestEnd:
     def test_clears_the_columns_to_none(self):
         member = subscribed()
 
-        ended = records.end(locked(member))
+        ended = records.end(locked(member), Event.ENDED)
 
         assert columns(member) == (None, None, "inactive")
         assert Profile.objects.get(pk=member.pk).current_subscription is None
@@ -133,16 +180,25 @@ class TestEnd:
     def test_keeps_the_ended_row(self):
         member = subscribed()
 
-        records.end(locked(member))
+        records.end(locked(member), Event.ENDED)
 
         assert member.subscriptions.get().external_ref == "sub_1"
 
-    def test_with_nothing_current_still_clears_the_columns(self):
-        member = ProfileFactory()
-        assert member.stripe_subscription_id == ""
+    def test_ends_a_current_subscription_that_is_cancelled(self):
+        member = subscribed(status="inactive")
 
-        assert records.end(locked(member)) is None
+        records.end(locked(member), Event.ADMIN_CANCEL_NOW)
+
         assert columns(member) == (None, None, "inactive")
+        assert Profile.objects.get(pk=member.pk).current_subscription is None
+
+    def test_is_refused_with_nothing_current(self):
+        member = ProfileFactory()
+
+        with pytest.raises(TransitionRefused):
+            records.end(locked(member), Event.ADMIN_CANCEL_NOW)
+
+        assert columns(member) == (None, "", "inactive")
 
 
 class TestAdoption:
@@ -240,7 +296,7 @@ class TestWritersAdoptFirst:
     def test_a_member_without_a_row_is_adopted_then_changed(self):
         member = subscribed()
 
-        records.mark_cancelling(locked(member))
+        records.mark_cancelling(locked(member), Event.CANCEL)
 
         current = member.subscriptions.get()
         assert current.legacy_status == "cancelling"
@@ -253,6 +309,6 @@ class TestWritersAdoptFirst:
         records.adopt_profile_columns(locked(member))
         Profile.objects.filter(pk=member.pk).update(stripe_subscription_id="sub_2")
 
-        records.mark_cancelling(locked(member))
+        records.mark_cancelling(locked(member), Event.CANCEL)
 
         assert columns(member)[1:] == ("sub_2", "cancelling")

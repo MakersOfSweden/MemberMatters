@@ -54,7 +54,8 @@ from services.sanitize import clean_html
 from services import sms
 from services.emails import send_email_to_admin
 from services.email_i18n import member_email_translation
-from subscriptions import records
+from subscriptions import records, transitions
+from subscriptions.transitions import Event, Outcome
 from .models import MemberTier, PaymentPlan
 
 
@@ -187,9 +188,16 @@ class MemberCancelMembership(StripeAPIView):
         member = User.objects.get(id=member_id)
         profile = member.profile
 
-        # No live subscription (Stripe disabled, or never subscribed):
-        # nothing to cancel in Stripe, so just deactivate the member.
-        if not profile.stripe_subscription_id:
+        timing = request.data.get("timing", "at_period_end")
+        event = (
+            Event.ADMIN_CANCEL_NOW
+            if timing == "immediately"
+            else Event.ADMIN_CANCEL_AT_PERIOD_END
+        )
+
+        # No subscription (Stripe disabled, or never subscribed): nothing to
+        # cancel in Stripe, so just deactivate the member.
+        if transitions.decide(profile, event) is Outcome.DEACTIVATE_ONLY:
             profile.complete_cancel(
                 CancelTriggeredBy.ADMIN_OVERRIDE_CANCEL, request=request
             )
@@ -211,7 +219,6 @@ class MemberCancelMembership(StripeAPIView):
                 capture_exception(e)
             return Response({"success": True})
 
-        timing = request.data.get("timing", "at_period_end")
         if timing not in ("at_period_end", "immediately"):
             return Response(
                 {"success": False, "message": "billing.invalidTiming"},
@@ -230,7 +237,10 @@ class MemberCancelMembership(StripeAPIView):
         with transaction.atomic():
             locked = Profile.objects.select_for_update().get(pk=profile.pk)
 
-            if not locked.stripe_subscription_id:
+            if (
+                transitions.decide(locked, Event.ADMIN_CANCEL_AT_PERIOD_END)
+                is not Outcome.TO_CANCELLING
+            ):
                 return Response(
                     {"success": False, "message": "paymentPlan.notExists"},
                     status=status.HTTP_409_CONFLICT,
@@ -248,7 +258,7 @@ class MemberCancelMembership(StripeAPIView):
                 if not modified.cancel_at_period_end:
                     failed = True
                 else:
-                    records.mark_cancelling(locked)
+                    records.mark_cancelling(locked, Event.ADMIN_CANCEL_AT_PERIOD_END)
 
                     locked.user.log_event(
                         f"Admin scheduled membership cancellation at "
@@ -307,7 +317,7 @@ class MemberCancelMembership(StripeAPIView):
         with transaction.atomic():
             locked = Profile.objects.select_for_update().get(pk=profile.pk)
 
-            if not locked.stripe_subscription_id:
+            if transitions.decide(locked, Event.ADMIN_CANCEL_NOW) is not Outcome.END:
                 return Response(
                     {"success": False, "message": "paymentPlan.notExists"},
                     status=status.HTTP_409_CONFLICT,
@@ -330,7 +340,7 @@ class MemberCancelMembership(StripeAPIView):
             except stripe.error.StripeError as e:
                 capture_exception(e)
 
-            records.end(locked)
+            records.end(locked, Event.ADMIN_CANCEL_NOW)
 
             if period_end_dt:
                 remaining = period_end_dt - timezone.now()

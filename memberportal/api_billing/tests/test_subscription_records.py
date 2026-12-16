@@ -1,6 +1,6 @@
 """Plan changes write a Subscription row as well as the Profile columns: a
 member signing up, resuming or cancelling, an admin cancelling, and Stripe's
-webhooks, by each path."""
+webhooks, by each path. Each is refused where the transition table says so."""
 
 from types import SimpleNamespace
 
@@ -20,6 +20,14 @@ pytestmark = pytest.mark.django_db
 def stripe_creates(monkeypatch):
     def create_subscription(self, request, plan, billing_method, *args):
         return SimpleNamespace(id="sub_new", status="active"), None
+
+    monkeypatch.setattr(PaymentPlanSignup, "create_subscription", create_subscription)
+
+
+@pytest.fixture
+def stripe_must_not_create(monkeypatch):
+    def create_subscription(self, *args):
+        raise AssertionError("A refused request created a Stripe subscription.")
 
     monkeypatch.setattr(PaymentPlanSignup, "create_subscription", create_subscription)
 
@@ -63,19 +71,43 @@ def test_signing_up_starts_a_subscription(api_client, stripe_creates):
     assert started.started_at is not None
 
 
-def test_resuming_without_a_subscription_starts_a_new_one(api_client, stripe_creates):
-    profile = member(stripe_subscription_id=None, subscription_status="inactive")
-    plan = profile.membership_plan
-    old = current(profile)
+def test_signing_up_beside_a_leftover_subscription_is_refused(
+    api_client, stripe_must_not_create
+):
+    # Columns saying inactive but still naming a Stripe subscription, which
+    # Stripe may still be charging.
+    profile = ProfileFactory(stripe_subscription_id="sub_old")
+    plan = PaymentPlanFactory()
+
+    response = post(api_client, profile, f"/api/billing/plans/{plan.pk}/signup/")
+
+    assert response.status_code == 409
+    assert current(profile).external_ref == "sub_old"
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        # Ended: only a cancelling subscription can be resumed.
+        {"stripe_subscription_id": None, "subscription_status": "inactive"},
+        {"subscription_status": "inactive"},
+        # Cancelling, but with no Stripe subscription to resume.
+        {"stripe_subscription_id": None, "subscription_status": "cancelling"},
+    ],
+)
+def test_resuming_anything_but_a_cancelling_subscription_is_refused(
+    api_client, stripe_must_not_create, columns
+):
+    profile = member(**columns)
+    before = current(profile)
 
     response = post(api_client, profile, "/api/billing/myplan/resume/")
 
-    assert response.data["success"] is True
-    started = current(profile)
-    assert started.external_ref == "sub_new"
-    assert started.plan == plan
-    old.refresh_from_db()
-    assert old.state == Subscription.State.CANCELLED
+    assert response.status_code == 409
+    assert current(profile) == before
+    assert Profile.objects.get(pk=profile.pk).subscription_status == (
+        columns["subscription_status"]
+    )
 
 
 def test_resuming_a_cancelling_plan_reactivates_it(api_client, stripe_modifies):
@@ -108,6 +140,32 @@ def test_cancelling_an_active_plan_marks_it_cancelling(api_client, stripe_modifi
     assert current(profile).state == Subscription.State.CANCELLING
 
 
+def test_cancelling_a_leftover_subscription_starts_a_cancelling_one(
+    api_client, stripe_modifies
+):
+    profile = member(subscription_status="inactive")
+    leftover = current(profile)
+
+    response = post(api_client, profile, "/api/billing/myplan/cancel/")
+
+    assert response.data["success"] is True
+    cancelling = current(profile)
+    assert cancelling != leftover
+    assert cancelling.state == Subscription.State.CANCELLING
+    assert cancelling.external_ref == SUBSCRIPTION_ID
+    leftover.refresh_from_db()
+    assert leftover.state == Subscription.State.CANCELLED
+
+
+def test_cancelling_without_a_stripe_id_is_refused(api_client, stripe_modifies):
+    profile = member(subscription_status="active", stripe_subscription_id=None)
+
+    response = post(api_client, profile, "/api/billing/myplan/cancel/")
+
+    assert response.status_code == 409
+    assert current(profile).state == Subscription.State.ACTIVE
+
+
 def admin_cancels(api_client, profile, timing):
     api_client.force_authenticate(user=ProfileFactory(user__staff_user=True).user)
     return api_client.post(
@@ -128,6 +186,27 @@ def test_an_admin_cancelling_at_period_end_marks_it_cancelling(
     assert current(profile).state == Subscription.State.CANCELLING
 
 
+@pytest.mark.parametrize("timing", ["at_period_end", "immediately"])
+def test_an_admin_cancel_without_a_stripe_id_is_refused(api_client, timing):
+    profile = member(subscription_status="active", stripe_subscription_id=None)
+    state = profile.state
+
+    response = admin_cancels(api_client, profile, timing)
+
+    assert response.status_code == 409
+    assert current(profile).state == Subscription.State.ACTIVE
+    assert Profile.objects.get(pk=profile.pk).state == state
+
+
+def test_an_admin_cancel_with_no_subscription_deactivates(api_client):
+    profile = ProfileFactory(state="active")
+
+    response = admin_cancels(api_client, profile, "immediately")
+
+    assert response.data["success"] is True
+    assert Profile.objects.get(pk=profile.pk).state == "inactive"
+
+
 def test_an_admin_cancelling_immediately_ends_it(api_client, stripe_api):
     profile = member(subscription_status="active")
     subscription = current(profile)
@@ -142,13 +221,19 @@ def test_an_admin_cancelling_immediately_ends_it(api_client, stripe_api):
 
 def test_a_payment_repairs_a_drifted_status(post_webhook, stripe_event):
     profile = member(subscription_status="inactive", stripe_customer_id=CUSTOMER_ID)
+    leftover = current(profile)
     stripe_event(event=build_event("invoice.paid", build_invoice()))
 
     post_webhook()
 
+    # A cancelled subscription is never live again: a new one takes its place.
     repaired = current(profile)
+    assert repaired != leftover
     assert repaired.legacy_status == "active"
     assert repaired.state == Subscription.State.ACTIVE
+    assert repaired.external_ref == SUBSCRIPTION_ID
+    leftover.refresh_from_db()
+    assert leftover.state == Subscription.State.CANCELLED
 
 
 def test_a_deleted_subscription_ends_it(post_webhook, stripe_event, stripe_api):
