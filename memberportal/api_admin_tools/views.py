@@ -53,6 +53,7 @@ from profile.models import (
     welcome_email_cards,
 )
 from profile.phone import to_e164
+from profile.rfid import rfid_format_error, rfid_format_rules
 from services.sanitize import clean_html
 from services import sms
 from services.emails import send_email_to_admin
@@ -916,6 +917,79 @@ class MemberEnsureStripeCustomer(StripeAPIView):
             )
 
 
+def _rfid_holder(rfid, exclude_user_id):
+    """The profile holding `rfid`, other than the given user's, or None."""
+    return Profile.objects.filter(rfid=rfid).exclude(user_id=exclude_user_id).first()
+
+
+def _rfid_holder_name(profile):
+    """The holder's display name, or None if they have no name set.
+
+    get_full_name() is `first_name + " " + last_name`, so a member with
+    neither comes back as a lone space rather than empty.
+    """
+    return profile.get_full_name().strip() or None
+
+
+def _rfid_conflict_response(holder):
+    """The 409 for a tag already held by `holder`.
+
+    Names the holder so an admin can go and find them. These are admin-only
+    views, so the name is not a disclosure; the member-facing equivalent in
+    api_billing.AssignAccessCard deliberately stays anonymous.
+    """
+    name = _rfid_holder_name(holder)
+    if name is None:
+        return Response(
+            {"message": "validation.rfidAlreadyInUseNoName"},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return Response(
+        {"message": "validation.rfidAlreadyInUse", "usedBy": name},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+class RFIDInUse(APIView):
+    """
+    post: Whether an RFID tag is already held by a member, and by whom.
+
+    Body: {"rfid": str, "excludeMemberId": int (optional)}. excludeMemberId
+    leaves out the member being edited, so their own tag doesn't read as a
+    collision. A POST so the tag, a door credential, stays out of URLs and
+    access logs.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def post(self, request):
+        rfid = request.data.get("rfid") or ""
+        exclude_member_id = request.data.get("excludeMemberId")
+
+        if isinstance(exclude_member_id, str) and exclude_member_id.isdecimal():
+            exclude_member_id = int(exclude_member_id)
+        if not isinstance(rfid, str) or not (
+            exclude_member_id is None
+            or (
+                isinstance(exclude_member_id, int)
+                and not isinstance(exclude_member_id, bool)
+            )
+        ):
+            return Response(
+                {"message": "error.requestFailed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rfid = rfid.strip()
+        holder = _rfid_holder(rfid, exclude_member_id) if rfid else None
+        if holder is None:
+            return Response({"inUse": False})
+
+        # usedBy is None for a nameless holder; the client then shows the
+        # nameless message rather than "assigned to ."
+        return Response({"inUse": True, "usedBy": _rfid_holder_name(holder)})
+
+
 class MemberProfile(APIView):
     """
     put: This method updates a member's profile.
@@ -958,6 +1032,31 @@ class MemberProfile(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        # Only a changed tag is checked, so a member holding a tag from
+        # before the RFID format rules were turned on can still be edited.
+        rfid_rules = rfid_format_rules()
+        rfid_error = (
+            rfid_format_error(rfid, rfid_rules) if rfid_changed and rfid else None
+        )
+        if rfid_error == "not_numeric":
+            return Response(
+                {"message": "validation.rfidMustBeNumeric"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if rfid_error == "too_long":
+            return Response(
+                {
+                    "message": "validation.rfidTooLong",
+                    "maxLength": rfid_rules[1],
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if rfid_changed and rfid:
+            holder = _rfid_holder(rfid, member.id)
+            if holder is not None:
+                return _rfid_conflict_response(holder)
+
         # Store the phone number in E.164 format.
         phone = (body.get("phone") or "").strip()
         if phone:
@@ -993,6 +1092,11 @@ class MemberProfile(APIView):
                     {"message": "error.accountAlreadyExists"},
                     status=status.HTTP_409_CONFLICT,
                 )
+            # Another request committed the same tag between the pre-check
+            # above and this save.
+            holder = _rfid_holder(rfid, member.id) if rfid else None
+            if holder is not None:
+                return _rfid_conflict_response(holder)
             return Response(
                 {"message": "error.screenNameAlreadyExists"},
                 status=status.HTTP_409_CONFLICT,

@@ -56,6 +56,11 @@ urlpatterns = [
         name="MemberProfile",
     ),
     path(
+        "api/admin/rfid-in-use/",
+        views.RFIDInUse.as_view(),
+        name="RFIDInUse",
+    ),
+    path(
         "api/admin/members/<int:member_id>/billing/",
         views.MemberBillingInfo.as_view(),
         name="MemberBillingInfo",

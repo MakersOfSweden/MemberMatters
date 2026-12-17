@@ -11,6 +11,7 @@ from services.slack import (
 )
 from services import sms
 from profile.models import Profile, log_event
+from profile.rfid import rfid_format_error, rfid_format_rules
 from memberbucks.models import MemberBucks
 from django.db import models
 from datetime import timedelta
@@ -265,7 +266,16 @@ class AccessControlledDevice(
         else:
             raise Exception("Unknown device type")
 
+        rfid_rules = rfid_format_rules()
+        skipped_profile_ids = []
+
         for profile in ProfileQueryset.all():
+            # A tag the RFID format rules refuse is dropped rather than sent:
+            # one tag the controllers can't parse would break the whole sync.
+            if rfid_format_error(profile.rfid, rfid_rules) is not None:
+                skipped_profile_ids.append(profile.id)
+                continue
+
             # If the site sign in feature is disabled, or the device is exempt
             # from sign in, then all tags are authorised.
             # Otherwise check if the member is signed in to the site
@@ -273,6 +283,16 @@ class AccessControlledDevice(
                 self.exempt_signin is True or profile.is_signed_into_site()
             ):
                 authorised_tags.append(profile.rfid)
+
+        # One line per sync, not per tag: syncs run on every device connect,
+        # profile or access change and denied swipe. The tags themselves are
+        # credentials, so only the profile ids are logged.
+        if skipped_profile_ids:
+            logger.warning(
+                f"Left {len(skipped_profile_ids)} RFID tags out of the sync for "
+                f"{self.name} because they break the RFID format rules; "
+                f"profile ids: {skipped_profile_ids}"
+            )
 
         return (
             authorised_tags,
