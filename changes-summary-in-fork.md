@@ -173,6 +173,11 @@
   without a zone, server-local `%x %X` and Unix seconds. Fixes admin times off
   by the UTC offset, email verification links expiring early, and meetings
   moving on every edit.
+- **Dates in the viewer's language**: dates follow the app's language (the
+  browser's, when the app has a translation for it; otherwise en-AU, like the
+  text) instead of fixed en-AU patterns, so Swedish users see "24 sep 2026
+  10:15" and US users "Sep 24, 2026 10:15 AM". The dayjs locale for that
+  language is lazy-loaded at boot.
 - **Staff can't import or export users** in the Django admin any more. Before,
   they could download every member's email and RFID, and import a row giving
   themselves the admin flag; both now need the User model permissions, which in

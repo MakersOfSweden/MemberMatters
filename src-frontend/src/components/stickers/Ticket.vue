@@ -29,7 +29,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import QRCode from 'qrcode';
-import dayjs from 'dayjs';
+import dayjs from '../../utils/dayjs';
 import icons from '../../icons';
 
 export default {
@@ -78,10 +78,10 @@ export default {
       return icons;
     },
     date() {
-      return dayjs().format('DD/MM/YY'); // May 17th 2020, 1:30:47 pm
+      return dayjs().format('ll');
     },
     exp() {
-      return dayjs().add(14, 'days').format('DD/MM/YY');
+      return dayjs().add(14, 'days').format('ll');
     },
     ticketType() {
       return this.red || this.orange ? 'Finder' : 'Owner';
