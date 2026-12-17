@@ -146,7 +146,7 @@ import { copyToClipboard } from 'quasar';
 import icons from '@icons';
 import formatMixin from '@mixins/formatMixin';
 import { exportFile } from 'quasar';
-import { stringify } from 'csv-stringify';
+import { membersToCsv } from '../../utils/memberCsv';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
 import { memberMatchesQuery } from '../../utils/fuzzySearch';
@@ -318,24 +318,16 @@ export default defineComponent({
         });
     },
     exportCsv() {
-      console.log(this.displayMemberList);
-      stringify(
-        this.displayMemberList,
-        {
-          columns: ['name.full', 'email', 'state'],
-        },
-        (err, output) => {
-          const status = exportFile('member-export.csv', output, 'text/csv');
+      const output = membersToCsv(this.displayMemberList);
+      const status = exportFile('member-export.csv', output, 'text/csv');
 
-          if (status !== true) {
-            this.$q.notify({
-              message: this.$t('error.downloadFailed'),
-              color: 'negative',
-              icon: 'warning',
-            });
-          }
-        }
-      );
+      if (status !== true) {
+        this.$q.notify({
+          message: this.$t('error.downloadFailed'),
+          color: 'negative',
+          icon: 'warning',
+        });
+      }
     },
     copyEmailsToClipboard() {
       copyToClipboard(this.memberEmails)

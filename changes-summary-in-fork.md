@@ -160,6 +160,9 @@
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.
+- **Member list CSV export works**: Export CSV used csv-stringify's Node API
+  and did nothing in the browser. It now downloads each member's name, email
+  and state.
 - **Skip Signup** on the plan page now asks for confirmation, stating that the
   person will not be a member.
 - **Route guard fix**: a failed profile fetch now redirects instead of hanging
