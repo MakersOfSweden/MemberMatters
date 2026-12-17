@@ -10,6 +10,7 @@
   >
     <template v-slot:top-right>
       <q-input
+        ref="searchInput"
         v-model="filter"
         outlined
         dense
@@ -151,6 +152,8 @@
 import icons from '../../icons';
 import formatMixin from 'src/mixins/formatMixin';
 import { mapGetters } from 'vuex';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   props: {
@@ -163,6 +166,11 @@ export default {
   },
   name: 'DevicesList',
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       loading: false,
