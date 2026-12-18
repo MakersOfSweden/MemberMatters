@@ -154,6 +154,9 @@
 - **Configurability**: new toggles to hide/disable features — recent-swipes page,
   last-seen page, report-issue card, member email/basic-detail editing, optional
   screen name, member-entered access cards.
+- **Last Seen and Recent Swipes for staff**: with either page switched off,
+  staff still see it under Member Tools, and a member who opens its address gets
+  the "not allowed" page instead of one that can't load.
 - **UX polish**: responsive dashboard/quick-card grids, mobile-friendly metrics
   charts, profile form switched from auto-save to explicit submit, per-route
   `allowedStates` route guards.
