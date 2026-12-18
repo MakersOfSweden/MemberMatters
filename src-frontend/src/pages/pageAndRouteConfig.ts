@@ -14,6 +14,9 @@ export type PageAndRouteConfigType = {
   backButton?: boolean | string;
   hiddenMenu?: boolean;
   featureEnabledFlag?: string;
+  // Staff keep the page while featureEnabledFlag is off; the flag then only
+  // switches it off for members. See utils/featureAccess.ts.
+  staffBypassesFlag?: boolean;
   bgGradient?: boolean;
   allowedStates?: MemberState[];
   children?: PageAndRouteConfigType[];
@@ -212,6 +215,7 @@ const PageAndRouteConfig: PageAndRouteConfigType[] = [
         kiosk: true,
         allowedStates: ['active'],
         featureEnabledFlag: 'enableRecentSwipesPage',
+        staffBypassesFlag: true,
         component: () => import('pages/RecentSwipes.vue'),
       },
       {
@@ -222,6 +226,7 @@ const PageAndRouteConfig: PageAndRouteConfigType[] = [
         kiosk: true,
         allowedStates: ['active'],
         featureEnabledFlag: 'enableLastSeenPage',
+        staffBypassesFlag: true,
         component: () => import('pages/LastSeen.vue'),
       },
       {

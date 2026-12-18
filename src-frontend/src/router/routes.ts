@@ -17,6 +17,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
           meta: {
             title: child.name,
             featureEnabledFlag: child.featureEnabledFlag,
+            staffBypassesFlag: child.staffBypassesFlag,
             loggedIn: child.loggedIn,
             admin: child.admin,
             kiosk: child.kiosk,
@@ -37,6 +38,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
         meta: {
           title: menuItem.name,
           featureEnabledFlag: menuItem.featureEnabledFlag,
+          staffBypassesFlag: menuItem.staffBypassesFlag,
           loggedIn: menuItem.loggedIn,
           admin: menuItem.admin,
           kiosk: menuItem.kiosk,
@@ -57,6 +59,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
       meta: {
         title: menuItem.name,
         featureEnabledFlag: menuItem.featureEnabledFlag,
+        staffBypassesFlag: menuItem.staffBypassesFlag,
         loggedIn: menuItem.loggedIn,
         admin: menuItem.admin,
         kiosk: menuItem.kiosk,

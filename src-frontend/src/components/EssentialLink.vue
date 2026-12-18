@@ -43,6 +43,7 @@
 
 <script>
 import { mapGetters } from 'vuex';
+import { featureAllows } from '../utils/featureAccess';
 
 export default {
   name: 'EssentialLink',
@@ -78,14 +79,22 @@ export default {
       type: String,
       default: '',
     },
+    staffBypassesFlag: {
+      type: Boolean,
+      default: false,
+    },
   },
   computed: {
     ...mapGetters('profile', ['loggedIn', 'profile']),
     ...mapGetters('config', ['features']),
     linkVisible() {
-      return !(
-        this.featureEnabledFlag.length &&
-        !this.features[this.featureEnabledFlag]
+      return featureAllows(
+        {
+          featureEnabledFlag: this.featureEnabledFlag,
+          staffBypassesFlag: this.staffBypassesFlag,
+        },
+        this.features,
+        this.profile
       );
     },
     visibleLinks() {
@@ -100,11 +109,8 @@ export default {
           return false;
         }
 
-        // all other feature flags
-        if (
-          link.featureEnabledFlag &&
-          !this.features[link.featureEnabledFlag]
-        ) {
+        // all other feature flags; staff bypass where the link opts in
+        if (!featureAllows(link, this.features, this.profile)) {
           return false;
         }
 
