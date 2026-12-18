@@ -78,6 +78,15 @@ def test_an_edited_status_reaches_the_subscription(superuser, member):
     assert member.subscriptions.get().state == Subscription.State.CANCELLED
 
 
+def test_an_edited_billing_method_reaches_the_subscription(superuser, member):
+    member.billing_method = "invoice"
+
+    save_in_admin(member, superuser, ["billing_method"])
+
+    current = Profile.objects.get(pk=member.pk).current_subscription
+    assert current.billing_method == "invoice"
+
+
 def test_other_edits_leave_the_subscriptions_alone(superuser, member):
     version = member.subscriptions.get().version
     member.first_name = "Renamed"

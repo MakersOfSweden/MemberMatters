@@ -266,6 +266,35 @@ class TestAdoption:
         assert current.legacy_status == "cancelling"
         assert current.state == Subscription.State.CANCELLING
 
+    def test_a_cancelled_row_is_never_revived_in_place(self):
+        # Columns saying inactive while still naming a subscription, then
+        # edited back to active, as the billing check's advice leads an admin
+        # to do in the Django admin.
+        member = subscribed(status="inactive")
+        records.adopt_profile_columns(locked(member))
+        cancelled = Profile.objects.get(pk=member.pk).current_subscription
+        Profile.objects.filter(pk=member.pk).update(subscription_status="active")
+
+        records.adopt_profile_columns(locked(member))
+
+        cancelled.refresh_from_db()
+        assert cancelled.state == Subscription.State.CANCELLED
+        current = Profile.objects.get(pk=member.pk).current_subscription
+        assert current.pk != cancelled.pk
+        assert current.state == Subscription.State.ACTIVE
+        assert current.external_ref == "sub_1"
+
+    def test_a_row_cancelled_in_place_records_when(self):
+        member = subscribed()
+        records.adopt_profile_columns(locked(member))
+        Profile.objects.filter(pk=member.pk).update(subscription_status="inactive")
+
+        records.adopt_profile_columns(locked(member))
+
+        current = member.subscriptions.get()
+        assert current.state == Subscription.State.CANCELLED
+        assert current.cancelled_at is not None
+
     def test_another_subscription_id_closes_the_old_row(self):
         member = subscribed()
         records.adopt_profile_columns(locked(member))

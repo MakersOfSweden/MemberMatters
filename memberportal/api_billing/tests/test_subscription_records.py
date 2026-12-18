@@ -86,6 +86,16 @@ def test_signing_up_beside_a_leftover_subscription_is_refused(
     assert current(profile).external_ref == "sub_old"
 
 
+def test_a_refused_signup_says_why(api_client, stripe_must_not_create):
+    profile = ProfileFactory(stripe_subscription_id="sub_old")
+    plan = PaymentPlanFactory()
+
+    response = post(api_client, profile, f"/api/billing/plans/{plan.pk}/signup/")
+
+    assert response.status_code == 409
+    assert response.data.get("message")
+
+
 @pytest.mark.parametrize(
     "columns",
     [
