@@ -82,6 +82,23 @@ describe('portalPages', () => {
       ['profile', true],
     ]);
   });
+
+  it('passes on which pages staff keep when their feature is off', () => {
+    const config = [
+      page('lastSeen', {
+        featureEnabledFlag: 'enableLastSeenPage',
+        staffBypassesFlag: true,
+      }),
+      page('stats', { featureEnabledFlag: 'enableStatsPage' }),
+    ];
+
+    expect(
+      portalPages(config, {}).map((p) => [p.name, p.staffBypassesFlag])
+    ).toEqual([
+      ['lastSeen', true],
+      ['stats', undefined],
+    ]);
+  });
 });
 
 describe('cardLinks', () => {
@@ -138,5 +155,29 @@ describe('cardLinks', () => {
     expect(
       labels({ memberStatus: 'noob', permissions: { staff: true } })
     ).toEqual(['Report']);
+  });
+
+  it('keeps a switched-off page for staff only when the page opts in', () => {
+    const offPages: PortalPage[] = [
+      {
+        name: 'lastSeen',
+        params: {},
+        featureEnabled: false,
+        staffBypassesFlag: true,
+        allowedStates: ['active'],
+      },
+      { name: 'stats', params: {}, featureEnabled: false },
+    ];
+    const links = [
+      { label: 'Last seen', route: 'lastSeen' },
+      { label: 'Stats', route: 'stats' },
+    ];
+    const labels = (viewer: Parameters<typeof cardLinks>[2]) =>
+      cardLinks(links, offPages, viewer).map((link) => link.label);
+
+    expect(labels(member)).toEqual([]);
+    expect(
+      labels({ memberStatus: 'active', permissions: { staff: true } })
+    ).toEqual(['Last seen']);
   });
 });
