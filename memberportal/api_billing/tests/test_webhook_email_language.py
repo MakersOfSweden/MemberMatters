@@ -120,10 +120,21 @@ class TestInvoicePaid:
 
         [message] = mail_to(outbox, profile)
         assert message["Subject"] == "Vi har tagit emot din betalning – fler steg krävs"
-        assert "slutför introduktionssteget" in message["HtmlBody"]
+        assert "genomföra din introduktion" in message["HtmlBody"]
         [alert] = [m for m in outbox if m["To"] == "admin@example.com"]
         assert alert["Subject"] == "Action Required: Verify returning member"
         assert "Cheers," in alert["HtmlBody"]
+
+    @swedish(REQUIRE_ACCESS_CARD=True, MEMBER_CAN_ENTER_ACCESS_CARD=False)
+    def test_a_payment_still_waiting_on_an_access_card(
+        self, send_webhook, subscribed_member, outbox
+    ):
+        send_webhook(build_event("invoice.paid", build_invoice()))
+
+        [message] = mail_to(outbox, subscribed_member)
+        assert message["Subject"] == "Vi har tagit emot din betalning – fler steg krävs"
+        assert "Du behöver fortfarande ett nyckelkort" in message["HtmlBody"]
+        assert "introduktion" not in message["HtmlBody"]
 
     @swedish(EMAIL_ADMIN="admin@example.com")
     def test_a_locked_members_payment_alert_keeps_the_english_amount(
