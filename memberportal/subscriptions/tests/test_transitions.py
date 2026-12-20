@@ -91,16 +91,26 @@ class TestWithoutAStripeId:
             (E.CANCEL, Status.CANCELLING),
             (E.CANCEL, Status.CANCELLED),
             (E.RESUME, Status.CANCELLING),
-            (E.ADMIN_CANCEL_AT_PERIOD_END, Status.ACTIVE),
-            (E.ADMIN_CANCEL_AT_PERIOD_END, Status.CANCELLED),
-            (E.ADMIN_CANCEL_NOW, Status.ACTIVE),
-            (E.ADMIN_CANCEL_NOW, Status.CANCELLED),
         ],
     )
-    def test_is_refused(self, event, status):
+    def test_a_members_event_is_refused(self, event, status):
         subscription_status, plan_id, _ = COLUMNS[status]
 
         assert decide(profile(subscription_status, plan_id, ""), event) is O.REFUSE
+
+    @pytest.mark.parametrize(
+        "event", [E.ADMIN_CANCEL_AT_PERIOD_END, E.ADMIN_CANCEL_NOW]
+    )
+    @pytest.mark.parametrize(
+        "status",
+        [Status.PENDING, Status.ACTIVE, Status.CANCELLING, Status.CANCELLED],
+    )
+    def test_an_admin_cancel_deactivates(self, event, status):
+        subscription_status, plan_id, _ = COLUMNS[status]
+
+        decided = decide(profile(subscription_status, plan_id, None), event)
+
+        assert decided is O.DEACTIVATE_ONLY
 
     def test_a_sign_up_needs_none(self):
         assert decide(profile("inactive", None, None), E.SIGN_UP) is O.START

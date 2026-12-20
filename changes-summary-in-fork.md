@@ -46,8 +46,9 @@
 - One transition table (`subscriptions/transitions.py`) decides which plan
   change is allowed in which state, for members, admins and Stripe's webhooks
   alike. Behaviour changes only for inconsistent billing columns: a plan can be
-  resumed only while it is cancelling, a command that needs the Stripe
-  subscription is refused when the columns lack its ID, and a payment or cancel
+  resumed only while it is cancelling, a member's command that needs the Stripe
+  subscription is refused when the columns lack its ID (an admin's cancel then
+  deactivates the member, as before), and a payment or cancel
   for a subscription the columns say has ended starts a new row instead of
   reopening the old one. The design is in `docs/design/subscriptions/`.
 

@@ -20,7 +20,7 @@ Where each logic change lands (D6):
 
 | When | Logic changes |
 | --- | --- |
-| Phase 1a | The transition table, deciding by state (D7, D8). An event that would make a cancelled current subscription live starts a new one (D9). Resuming only while `cancelling` (D10). |
+| Phase 1a | The transition table, deciding by state (D7, D8). An event that would make a cancelled current subscription live starts a new one (D9). Resuming only while `cancelling` (D10). An admin's Make Member and Cancel membership work whatever the columns say, with a warning (D16). |
 | Phase 1b | Webhooks act on the subscription the event names, found by its Stripe ID. The status written to the Profile is derived from subscriptions and payments. |
 | Before phase 2 | "Become a member again" (D13). |
 | After phase 4 | MemberMatters' own clock, households and two tiers. |

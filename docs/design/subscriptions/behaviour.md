@@ -69,10 +69,15 @@ Rules about the table:
   `subscriptions/records.py`, refuses any event the table does not allow, and the
   views and webhooks consult the table before calling Stripe. *Implemented.*
 - **The state alone decides whether an event is allowed** (D8). Whether a Stripe
-  subscription ID exists does not choose the command. A member's or admin's command
-  that acts on an existing subscription calls Stripe with its ID, so without one it
-  is refused as a data error, which the billing check reports
+  subscription ID exists does not choose the command. A member's command that acts
+  on an existing subscription calls Stripe with its ID, so without one it is
+  refused as a data error, which the billing check reports
   (`status_without_subscription`). A missing plan is an error. *Implemented.*
+- **An admin's buttons work whatever the columns say** (D16). An admin's cancel
+  without a Stripe ID, at period end or now, deactivates the member and leaves the
+  columns and rows as they are. *Implemented.* Make Member and Cancel membership
+  warn the admin where the result leaves the columns inconsistent. *Decided,
+  phase 1a.*
 - **A cancelled subscription is never live again** (D9). An event that would make
   one live starts a new subscription with the same plan and Stripe ID, and the
   cancelled row stays cancelled. *Implemented.*
@@ -109,6 +114,8 @@ While Stripe runs the clock, Stripe decides when a period ends and when a
 | Stripe: invoice paid | Activated if not already active and the requirements are met; otherwise the member is told what is missing. |
 | Member cancels a pending signup | The signup is cancelled. |
 | Admin cancels now | Deactivated. |
+| Admin cancels without a Stripe ID | Deactivated at once, at period end or now; the billing columns and rows are left as they are (D16). |
+| Admin makes member | Activated, unless locked; the billing columns and rows are left as they are (D16). |
 | Stripe: subscription deleted | Deactivated. A signup that never activated lapses, and the member is emailed. |
 | Cancelling at period end, resuming | No change until the subscription ends. |
 

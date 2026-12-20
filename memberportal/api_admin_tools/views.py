@@ -195,8 +195,9 @@ class MemberCancelMembership(StripeAPIView):
             else Event.ADMIN_CANCEL_AT_PERIOD_END
         )
 
-        # No subscription (Stripe disabled, or never subscribed): nothing to
-        # cancel in Stripe, so just deactivate the member.
+        # No Stripe subscription to cancel (Stripe disabled, never subscribed,
+        # or columns without a Stripe ID): just deactivate the member, and
+        # leave the columns for an admin to correct (D16).
         if transitions.decide(profile, event) is Outcome.DEACTIVATE_ONLY:
             profile.complete_cancel(
                 CancelTriggeredBy.ADMIN_OVERRIDE_CANCEL, request=request

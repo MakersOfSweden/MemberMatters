@@ -76,7 +76,7 @@ Stripe subscription ID exists says nothing about whether cancel or resume is the
 right command. A member or admin command that acts on an existing subscription
 calls Stripe with its ID, so without one the command is refused as a data error,
 which the billing check reports. A missing plan is an error. Lands in phase 1a,
-with D7.
+with D7. For an admin's cancel, D16 replaces this.
 
 This changes what members and admins see only where the columns are
 inconsistent:
@@ -85,8 +85,28 @@ inconsistent:
   new Stripe subscription.
 - An admin's cancel of a member whose columns name a plan or a live status but no
   Stripe ID is refused. It used to deactivate the member and leave the columns.
+  *Reversed by D16.*
 - A member whose columns name a plan, a Stripe subscription or a live status cannot
   sign up. Only the plan used to block a signup.
+
+**D16. An admin's Make Member and Cancel membership work whatever the billing
+columns say.** Where the columns are inconsistent, each button still acts:
+
+- Make Member changes access only: it activates the member and leaves the columns
+  and rows as they are.
+- Cancel membership without a Stripe ID deactivates the member and leaves the
+  columns and rows as they are. This replaces D8's rule that refused it.
+
+Where the button's result leaves the columns inconsistent, its dialog warns the
+admin that the billing check will keep reporting the member until the columns are
+corrected in the Django admin. A member's own commands stay refused (D8). This
+lasts until MemberMatters' own clock adds a subscription type for manual payments;
+from then on Make Member starts a manual subscription instead, and the warnings
+go.
+
+Reason: admins need the buttons to work on inconsistent data, to keep their
+flexibility. The billing check, not a refusal, makes sure the inconsistency gets
+fixed.
 
 **D9. An event that would make a cancelled current subscription live starts a new
 subscription.** That is a payment, a member's cancel, and an admin's cancel at
