@@ -24,6 +24,12 @@ function saveMembersView(view) {
   }
 }
 
+// The lists hand QTable rows they have already filtered, so QTable never sees
+// a filter change and stays on whatever page it was on.
+function firstPage(pagination) {
+  return { ...pagination, page: 1 };
+}
+
 export default {
   namespaced: true,
   state: {
@@ -98,11 +104,15 @@ export default {
     setTiers(state, payload) {
       state.tiers = payload;
     },
+    // The search box is shared by both tabs.
     setMembersFilter(state, payload) {
       state.membersFilter = payload;
+      state.membersPagination = firstPage(state.membersPagination);
+      state.signupPagination = firstPage(state.signupPagination);
     },
     setMembersState(state, payload) {
       state.membersState = payload;
+      state.membersPagination = firstPage(state.membersPagination);
     },
     setMembersPagination(state, payload) {
       state.membersPagination = payload;
@@ -116,9 +126,11 @@ export default {
     },
     setSignupState(state, payload) {
       state.signupState = payload;
+      state.signupPagination = firstPage(state.signupPagination);
     },
     setSignupStepFilters(state, payload) {
       state.signupStepFilters = payload;
+      state.signupPagination = firstPage(state.signupPagination);
     },
     setSignupPagination(state, payload) {
       state.signupPagination = payload;
