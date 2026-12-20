@@ -42,8 +42,9 @@
     <member-export-dialog
       v-model="dialogOpen"
       :fields="exportFields"
-      :picks="picks"
+      :choices="choices"
       :count="members.length"
+      :opted-out="optedOutCount"
       @export="downloadCsv"
     />
   </div>
@@ -57,8 +58,9 @@ import MemberExportDialog from '@components/AdminTools/MemberExportDialog.vue';
 import { MemberProfile } from 'types/member';
 import {
   emailExportMembers,
+  ExportChoices,
   ExportField,
-  initialPicks,
+  initialExportChoices,
   memberEmailList,
   pickedColumns,
   toCsv,
@@ -67,15 +69,15 @@ import {
 // The export dialog's choices, kept per tab on this device so the next export
 // starts from them. Storage can be missing or throw (private windows, blocked
 // site data); the dialog then starts from its defaults.
-function loadExportPrefs(key: string): { fields?: unknown } {
+function loadExportPrefs(key: string): unknown {
   try {
-    return JSON.parse(window.localStorage.getItem(key) ?? '{}') ?? {};
+    return JSON.parse(window.localStorage.getItem(key) ?? 'null');
   } catch {
-    return {};
+    return null;
   }
 }
 
-function saveExportPrefs(key: string, prefs: { fields: string[] }) {
+function saveExportPrefs(key: string, prefs: ExportChoices) {
   try {
     window.localStorage.setItem(key, JSON.stringify(prefs));
   } catch {
@@ -105,11 +107,15 @@ export default defineComponent({
       type: String,
       default: 'member-export.csv',
     },
+    excludeOptedOutByDefault: {
+      type: Boolean,
+      default: false,
+    },
   },
   data() {
     return {
       dialogOpen: false,
-      picks: [] as string[],
+      choices: { fields: [], excludeOptedOut: false } as ExportChoices,
     };
   },
   computed: {
@@ -119,20 +125,27 @@ export default defineComponent({
     prefsKey(): string {
       return `mm.adminExport.${this.exportKey}`;
     },
+    optedOutCount(): number {
+      return this.members.length - emailExportMembers(this.members).length;
+    },
   },
   methods: {
     openExportDialog() {
-      this.picks = initialPicks(
+      this.choices = initialExportChoices(
         this.exportFields,
-        loadExportPrefs(this.prefsKey).fields
+        loadExportPrefs(this.prefsKey),
+        this.excludeOptedOutByDefault
       );
       this.dialogOpen = true;
     },
-    downloadCsv(picked: string[]) {
-      saveExportPrefs(this.prefsKey, { fields: picked });
+    downloadCsv(choices: ExportChoices) {
+      saveExportPrefs(this.prefsKey, choices);
+      const rows = choices.excludeOptedOut
+        ? emailExportMembers(this.members)
+        : this.members;
       const status = exportFile(
         this.filename,
-        toCsv(this.members, pickedColumns(this.exportFields, picked)),
+        toCsv(rows, pickedColumns(this.exportFields, choices.fields)),
         'text/csv'
       );
 

@@ -5,6 +5,7 @@
     :columns="columns"
     :export-fields="exportFields"
     export-key="members"
+    exclude-opted-out-by-default
     :loading="loading"
     :grid="grid"
   >

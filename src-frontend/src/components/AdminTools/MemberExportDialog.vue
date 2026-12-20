@@ -7,6 +7,12 @@
       <q-card-section>
         <div class="text-h6">Export CSV</div>
         <div class="text-grey-7">{{ countText }}</div>
+        <q-checkbox
+          v-model="excludeOptedOut"
+          :label="`Leave out members who opted out of email exports (${optedOut})`"
+          dense
+          class="q-mt-sm"
+        />
       </q-card-section>
 
       <q-card-section class="q-pt-none">
@@ -45,13 +51,15 @@
 
 <script lang="ts">
 import { defineComponent, PropType } from 'vue';
+import { ExportChoices } from '../../utils/memberExport';
 
 interface FieldChoice {
   key: string;
   label: string;
 }
 
-// Asks which information goes into the CSV before it is downloaded.
+// Asks which members and which information go into the CSV before it is
+// downloaded.
 export default defineComponent({
   name: 'MemberExportDialog',
   props: {
@@ -63,12 +71,17 @@ export default defineComponent({
       type: Array as PropType<FieldChoice[]>,
       required: true,
     },
-    // Ticked when the dialog opens.
-    picks: {
-      type: Array as PropType<string[]>,
+    // What the dialog shows ticked when it opens.
+    choices: {
+      type: Object as PropType<ExportChoices>,
       required: true,
     },
     count: {
+      type: Number,
+      required: true,
+    },
+    // How many of the counted members opted out of email exports.
+    optedOut: {
       type: Number,
       required: true,
     },
@@ -76,7 +89,8 @@ export default defineComponent({
   emits: ['update:modelValue', 'export'],
   data() {
     return {
-      picked: [...this.picks],
+      picked: [...this.choices.fields],
+      excludeOptedOut: this.choices.excludeOptedOut,
     };
   },
   computed: {
@@ -92,12 +106,18 @@ export default defineComponent({
   },
   watch: {
     modelValue(open: boolean) {
-      if (open) this.picked = [...this.picks];
+      if (!open) return;
+      this.picked = [...this.choices.fields];
+      this.excludeOptedOut = this.choices.excludeOptedOut;
     },
   },
   methods: {
     submit() {
-      this.$emit('export', [...this.picked]);
+      const choices: ExportChoices = {
+        fields: [...this.picked],
+        excludeOptedOut: this.excludeOptedOut,
+      };
+      this.$emit('export', choices);
       this.$emit('update:modelValue', false);
     },
   },

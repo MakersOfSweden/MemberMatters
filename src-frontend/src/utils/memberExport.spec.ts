@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { MemberProfile } from 'types/member';
 import {
   buildCsvRows,
+  emailExportMembers,
   ExportField,
+  initialExportChoices,
   initialPicks,
   memberEmailList,
   memberExportFields,
@@ -38,6 +40,15 @@ describe('buildCsvRows', () => {
         { header: 'Zero', value: () => 0 },
       ])[1]
     ).toEqual(['', '', '0']);
+  });
+});
+
+describe('emailExportMembers', () => {
+  it('leaves out opted-out members and keeps the rest in order', () => {
+    expect(emailExportMembers(rows).map((row) => row.name)).toEqual([
+      'Ada',
+      'Cy',
+    ]);
   });
 });
 
@@ -178,5 +189,35 @@ describe('initialPicks', () => {
 
   it('falls back to the defaults when none of the saved picks exist', () => {
     expect(initialPicks(fields, ['gone'])).toEqual(['one']);
+  });
+});
+
+describe('initialExportChoices', () => {
+  it('uses the defaults when nothing is saved', () => {
+    expect(initialExportChoices(fields, null, true)).toEqual({
+      fields: ['one'],
+      excludeOptedOut: true,
+    });
+    expect(initialExportChoices(fields, 'garbage', false)).toEqual({
+      fields: ['one'],
+      excludeOptedOut: false,
+    });
+  });
+
+  it('restores the last export, including an unticked opt-out box', () => {
+    expect(
+      initialExportChoices(
+        fields,
+        { fields: ['three'], excludeOptedOut: false },
+        true
+      )
+    ).toEqual({ fields: ['three'], excludeOptedOut: false });
+  });
+
+  it('falls back to the default for a choice that was never saved', () => {
+    expect(initialExportChoices(fields, { fields: ['two'] }, true)).toEqual({
+      fields: ['two'],
+      excludeOptedOut: true,
+    });
   });
 });

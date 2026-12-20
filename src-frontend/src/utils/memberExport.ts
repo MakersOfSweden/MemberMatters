@@ -145,6 +145,32 @@ export function initialPicks<T>(
     : fields.filter((field) => field.checked).map((field) => field.key);
 }
 
+// What the export dialog asks; also what is remembered for the next export.
+export interface ExportChoices {
+  fields: string[];
+  excludeOptedOut: boolean;
+}
+
+// The dialog's starting state: the last export's choices on this device, or
+// the defaults for anything not saved.
+export function initialExportChoices<T>(
+  fields: ExportField<T>[],
+  saved: unknown,
+  excludeOptedOutByDefault: boolean
+): ExportChoices {
+  const prefs = (saved && typeof saved === 'object' ? saved : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    fields: initialPicks(fields, prefs.fields),
+    excludeOptedOut:
+      typeof prefs.excludeOptedOut === 'boolean'
+        ? prefs.excludeOptedOut
+        : excludeOptedOutByDefault,
+  };
+}
+
 // A header row, then one row per member. Missing values become empty cells
 // rather than the string "null".
 export function buildCsvRows<T>(

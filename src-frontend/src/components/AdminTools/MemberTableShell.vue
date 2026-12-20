@@ -29,6 +29,7 @@
             :export-fields="exportFields"
             :export-key="exportKey"
             :filename="csvFilename"
+            :exclude-opted-out-by-default="excludeOptedOutByDefault"
           />
         </div>
 
@@ -102,6 +103,10 @@ export default defineComponent({
     csvFilename: {
       type: String,
       default: 'member-export.csv',
+    },
+    excludeOptedOutByDefault: {
+      type: Boolean,
+      default: false,
     },
     pagination: {
       type: Object,
