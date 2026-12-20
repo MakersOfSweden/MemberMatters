@@ -41,6 +41,9 @@ Where each logic change lands (D6):
   to `active`. On MemberMatters' clock both are local: no provider is told (D15).
 - The grace period, how long access survives after a payment's due date, is a
   setting and can differ by provider.
+- An admin's Make Member starts a manual subscription. The warnings on Make
+  Member and Cancel membership (D16) go, with `admin_heads_up()` in
+  `subscriptions/transitions.py` and the `billingHeadsUp` field it fills.
 
 ## Households
 

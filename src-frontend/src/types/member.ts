@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  BillingHeadsUpSchema,
   MemberSubscription,
   SubscriptionStateSchema,
 } from 'types/subscriptions';
@@ -42,6 +43,7 @@ export const MemberProfileSchema = z.object({
     last4: z.string(),
   }),
   subscriptionStatus: SubscriptionStateSchema,
+  billingHeadsUp: BillingHeadsUpSchema.nullable(),
   stateLocked: z.boolean(),
   adminDisabledAccess: z.boolean(),
 });

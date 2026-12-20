@@ -171,3 +171,27 @@ def decide(profile, event):
     ):
         return WITHOUT_STRIPE_ID[event]
     return outcome
+
+
+class AdminHeadsUp(str, enum.Enum):
+    """Why an admin's Make Member or Cancel membership warns (D16). These go
+    once MemberMatters' own clock adds a subscription type for manual payments."""
+
+    # Columns saying inactive but still naming a Stripe subscription.
+    INACTIVE_WITH_STRIPE_SUBSCRIPTION = "inactive_with_stripe_subscription"
+    # Columns naming a plan or status, but no Stripe subscription: an admin's
+    # cancel only deactivates the member.
+    NO_STRIPE_SUBSCRIPTION = "no_stripe_subscription"
+
+
+def admin_heads_up(profile):
+    """What an admin's buttons should warn about for this member, if anything."""
+    status = status_of(profile)
+    if status is Status.CANCELLED and profile.stripe_subscription_id:
+        return AdminHeadsUp.INACTIVE_WITH_STRIPE_SUBSCRIPTION
+    if (
+        status is not Status.NONE
+        and decide(profile, Event.ADMIN_CANCEL_NOW) is Outcome.DEACTIVATE_ONLY
+    ):
+        return AdminHeadsUp.NO_STRIPE_SUBSCRIPTION
+    return None

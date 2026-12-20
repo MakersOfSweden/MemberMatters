@@ -5,7 +5,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from subscriptions.transitions import Event, Outcome, Status, decide, status_of
+from subscriptions.transitions import (
+    AdminHeadsUp,
+    Event,
+    Outcome,
+    Status,
+    admin_heads_up,
+    decide,
+    status_of,
+)
 
 E, O = Event, Outcome
 
@@ -119,3 +127,23 @@ class TestWithoutAStripeId:
         decided = decide(profile("inactive", None, None), E.ADMIN_CANCEL_NOW)
 
         assert decided is O.DEACTIVATE_ONLY
+
+
+@pytest.mark.parametrize(
+    "columns, expected",
+    [
+        (("inactive", None, None), None),
+        (("inactive", None, ""), None),
+        (("pending", 1, "sub_1"), None),
+        (("active", 1, "sub_1"), None),
+        (("cancelling", 1, "sub_1"), None),
+        (("inactive", 1, "sub_1"), AdminHeadsUp.INACTIVE_WITH_STRIPE_SUBSCRIPTION),
+        (("inactive", None, "sub_1"), AdminHeadsUp.INACTIVE_WITH_STRIPE_SUBSCRIPTION),
+        (("inactive", 1, None), AdminHeadsUp.NO_STRIPE_SUBSCRIPTION),
+        (("pending", 1, ""), AdminHeadsUp.NO_STRIPE_SUBSCRIPTION),
+        (("active", None, None), AdminHeadsUp.NO_STRIPE_SUBSCRIPTION),
+        (("cancelling", 1, None), AdminHeadsUp.NO_STRIPE_SUBSCRIPTION),
+    ],
+)
+def test_what_an_admins_buttons_warn_about(columns, expected):
+    assert admin_heads_up(profile(*columns)) is expected
