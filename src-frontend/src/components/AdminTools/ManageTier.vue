@@ -466,10 +466,14 @@ export default defineComponent({
             .then(() => {
               this.$router.go(-1);
             })
-            .catch(() => {
+            .catch((error) => {
+              // Admin UI is English only.
               this.$q.dialog({
                 title: this.$t('error.error'),
-                message: this.$t('error.requestFailed'),
+                message:
+                  error.response?.status === 409
+                    ? 'This tier can\'t be deleted: members are on one of its plans or have been, and their subscription history refers to it. Untick "Visible to members?" to hide it from new signups instead.'
+                    : this.$t('error.requestFailed'),
               });
             });
         });
@@ -567,10 +571,14 @@ export default defineComponent({
               this.editPlanDialog = false;
               this.getPlans();
             })
-            .catch(() => {
+            .catch((error) => {
+              // Admin UI is English only.
               this.$q.dialog({
                 title: this.$t('error.error'),
-                message: this.$t('error.requestFailed'),
+                message:
+                  error.response?.status === 409
+                    ? 'This plan can\'t be deleted: members are on it or have been, and their subscription history refers to it. Untick "Visible to members?" to hide it from new signups instead.'
+                    : this.$t('error.requestFailed'),
               });
             });
         });

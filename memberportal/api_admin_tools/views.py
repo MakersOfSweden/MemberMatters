@@ -11,7 +11,7 @@ from constance import config
 from constance.codecs import dumps, loads
 from constance.models import Constance as ConstanceSetting
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum, Value, CharField, Count, Max
+from django.db.models import F, Sum, Value, CharField, Count, Max, ProtectedError
 from django.db.models.functions import Concat
 from django.db.utils import OperationalError
 from django.shortcuts import get_object_or_404
@@ -1079,7 +1079,11 @@ class ManageMembershipTier(StripeAPIView):
 
     def delete(self, request, tier_id):
         tier = MemberTier.objects.get(pk=tier_id)
-        tier.delete()
+        try:
+            tier.delete()
+        except ProtectedError:
+            # A member is on one of its plans, or has been.
+            return Response({"success": False}, status=status.HTTP_409_CONFLICT)
 
         return Response()
 
@@ -1183,7 +1187,11 @@ class ManageMembershipTierPlan(StripeAPIView):
 
     def delete(self, request, plan_id):
         plan = PaymentPlan.objects.get(pk=plan_id)
-        plan.delete()
+        try:
+            plan.delete()
+        except ProtectedError:
+            # A member is on it, or has been.
+            return Response({"success": False}, status=status.HTTP_409_CONFLICT)
 
         return Response()
 
