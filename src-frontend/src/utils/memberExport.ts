@@ -149,6 +149,7 @@ export function initialPicks<T>(
 export interface ExportChoices {
   fields: string[];
   excludeOptedOut: boolean;
+  escaped: boolean;
 }
 
 // The dialog's starting state: the last export's choices on this device, or
@@ -168,6 +169,8 @@ export function initialExportChoices<T>(
       typeof prefs.excludeOptedOut === 'boolean'
         ? prefs.excludeOptedOut
         : excludeOptedOutByDefault,
+    // Double-clicking the file into Excel is the common case.
+    escaped: typeof prefs.escaped === 'boolean' ? prefs.escaped : true,
   };
 }
 
@@ -188,8 +191,19 @@ export function buildCsvRows<T>(
   ];
 }
 
-export function toCsv<T>(rows: T[], columns: CsvColumn<T>[]): string {
-  return stringify(buildCsvRows(rows, columns));
+// `escaped` is the dialog's "CSV with escaped fields", for opening in a
+// spreadsheet. Members type their own names, so a cell starting with = + - @
+// gets a leading ' rather than running as a formula; the byte-order mark makes
+// Excel read the file as UTF-8 instead of mangling å, ä and ö.
+export function toCsv<T>(
+  rows: T[],
+  columns: CsvColumn<T>[],
+  { escaped = false } = {}
+): string {
+  const csv = stringify(buildCsvRows(rows, columns), {
+    escape_formulas: escaped,
+  });
+  return escaped ? `\uFEFF${csv}` : csv;
 }
 
 interface EmailExportable {

@@ -36,6 +36,14 @@
         </div>
       </q-card-section>
 
+      <q-card-section class="q-pt-none">
+        <div class="text-caption text-grey-7 q-mb-xs">
+          For Excel, LibreOffice or Google Sheets, pick escaped fields: cells
+          can't run as formulas, and Excel shows å, ä and ö correctly.
+        </div>
+        <q-option-group v-model="escaped" :options="formatOptions" dense />
+      </q-card-section>
+
       <q-card-actions align="right">
         <q-btn v-close-popup flat label="Cancel" />
         <q-btn
@@ -58,8 +66,8 @@ interface FieldChoice {
   label: string;
 }
 
-// Asks which members and which information go into the CSV before it is
-// downloaded.
+// Asks which members and which information go into the CSV, and whether it
+// is for a spreadsheet, before it is downloaded.
 export default defineComponent({
   name: 'MemberExportDialog',
   props: {
@@ -91,6 +99,11 @@ export default defineComponent({
     return {
       picked: [...this.choices.fields],
       excludeOptedOut: this.choices.excludeOptedOut,
+      escaped: this.choices.escaped,
+      formatOptions: [
+        { label: 'Pure CSV', value: false },
+        { label: 'CSV with escaped fields', value: true },
+      ],
     };
   },
   computed: {
@@ -109,6 +122,7 @@ export default defineComponent({
       if (!open) return;
       this.picked = [...this.choices.fields];
       this.excludeOptedOut = this.choices.excludeOptedOut;
+      this.escaped = this.choices.escaped;
     },
   },
   methods: {
@@ -116,6 +130,7 @@ export default defineComponent({
       const choices: ExportChoices = {
         fields: [...this.picked],
         excludeOptedOut: this.excludeOptedOut,
+        escaped: this.escaped,
       };
       this.$emit('export', choices);
       this.$emit('update:modelValue', false);

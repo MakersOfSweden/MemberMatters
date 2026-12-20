@@ -115,7 +115,11 @@ export default defineComponent({
   data() {
     return {
       dialogOpen: false,
-      choices: { fields: [], excludeOptedOut: false } as ExportChoices,
+      choices: {
+        fields: [],
+        excludeOptedOut: false,
+        escaped: true,
+      } as ExportChoices,
     };
   },
   computed: {
@@ -145,7 +149,9 @@ export default defineComponent({
         : this.members;
       const status = exportFile(
         this.filename,
-        toCsv(rows, pickedColumns(this.exportFields, choices.fields)),
+        toCsv(rows, pickedColumns(this.exportFields, choices.fields), {
+          escaped: choices.escaped,
+        }),
         'text/csv'
       );
 

@@ -71,6 +71,42 @@ describe('toCsv', () => {
       )
     ).toBe('Name\n"Smith, ""Jo"""\n');
   });
+
+  const risky = [
+    { value: '=1+1' },
+    { value: '+46701234567' },
+    { value: '-2' },
+    { value: '@SUM(A1)' },
+    { value: '=HYPERLINK("https://evil.example","Click")' },
+    { value: 'Åsa' },
+  ];
+  const valueColumn = [
+    { header: 'Value', value: (row: { value: string }) => row.value },
+  ];
+
+  it('writes pure CSV exactly as stored, with no byte-order mark', () => {
+    expect(toCsv(risky, valueColumn)).toBe(
+      'Value\n' +
+        '=1+1\n' +
+        '+46701234567\n' +
+        '-2\n' +
+        '@SUM(A1)\n' +
+        '"=HYPERLINK(""https://evil.example"",""Click"")"\n' +
+        'Åsa\n'
+    );
+  });
+
+  it('escapes formula cells and adds a byte-order mark for spreadsheets', () => {
+    expect(toCsv(risky, valueColumn, { escaped: true })).toBe(
+      '\uFEFFValue\n' +
+        "'=1+1\n" +
+        "'+46701234567\n" +
+        "'-2\n" +
+        "'@SUM(A1)\n" +
+        '"\'=HYPERLINK(""https://evil.example"",""Click"")"\n' +
+        'Åsa\n'
+    );
+  });
 });
 
 const member = {
@@ -197,27 +233,25 @@ describe('initialExportChoices', () => {
     expect(initialExportChoices(fields, null, true)).toEqual({
       fields: ['one'],
       excludeOptedOut: true,
+      escaped: true,
     });
     expect(initialExportChoices(fields, 'garbage', false)).toEqual({
       fields: ['one'],
       excludeOptedOut: false,
+      escaped: true,
     });
   });
 
-  it('restores the last export, including an unticked opt-out box', () => {
-    expect(
-      initialExportChoices(
-        fields,
-        { fields: ['three'], excludeOptedOut: false },
-        true
-      )
-    ).toEqual({ fields: ['three'], excludeOptedOut: false });
+  it('restores the last export, including unticked choices', () => {
+    const saved = { fields: ['three'], excludeOptedOut: false, escaped: false };
+    expect(initialExportChoices(fields, saved, true)).toEqual(saved);
   });
 
   it('falls back to the default for a choice that was never saved', () => {
     expect(initialExportChoices(fields, { fields: ['two'] }, true)).toEqual({
       fields: ['two'],
       excludeOptedOut: true,
+      escaped: true,
     });
   });
 });
