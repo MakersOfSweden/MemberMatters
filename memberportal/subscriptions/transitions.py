@@ -173,6 +173,27 @@ def decide(profile, event):
     return outcome
 
 
+class MemberButton(str, enum.Enum):
+    """What a member's plan page does with the button for an event."""
+
+    ALLOWED = "allowed"
+    # Refused while the columns name a subscription: the page asks the member
+    # to contact the organisers instead.
+    REFUSED = "refused"
+    # Refused because there is no subscription at all, as for a member made a
+    # member by hand: the page leaves the button out.
+    NO_SUBSCRIPTION = "no_subscription"
+
+
+def member_button(profile, event):
+    """Whether the member's button for `event` works, and if not, why."""
+    if decide(profile, event) is not Outcome.REFUSE:
+        return MemberButton.ALLOWED
+    if status_of(profile) is Status.NONE:
+        return MemberButton.NO_SUBSCRIPTION
+    return MemberButton.REFUSED
+
+
 class AdminHeadsUp(str, enum.Enum):
     """Why an admin's Make Member or Cancel membership warns (D16). These go
     once MemberMatters' own clock adds a subscription type for manual payments."""

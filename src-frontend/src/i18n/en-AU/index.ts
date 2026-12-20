@@ -653,6 +653,8 @@ export default {
     cancelFailed: 'Cancel failed',
     resumeFailed: 'Resume failed',
     resumeButton: 'Resume membership',
+    billingDetailsMismatch:
+      "Your membership can't be changed here right now, because something doesn't match in your billing details. Contact us and we'll sort it out.",
     cancelling: 'Your membership is about to be cancelled',
     cancellingDescription:
       "Your membership is scheduled to be cancelled on {date}. If you'd like to resume your plan (listed above), please tap below.",

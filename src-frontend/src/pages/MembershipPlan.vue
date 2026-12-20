@@ -28,6 +28,12 @@
       >
         {{ $t('billing.newSubscriptionsDisabled') }}
       </q-banner>
+      <q-banner
+        v-else-if="planButtons.signUp === 'refused'"
+        class="bg-warning text-dark q-pa-md"
+      >
+        {{ $t('paymentPlans.billingDetailsMismatch') }}
+      </q-banner>
       <select-tier v-else />
       <skip-signup-link v-if="profile.memberStatus === 'noob'" />
     </template>
@@ -142,27 +148,45 @@
         </q-card>
       </div>
 
-      <q-btn
+      <template
         v-if="
           subscriptionStatus === 'active' || subscriptionStatus === 'pending'
         "
-        :disable="disableButton"
-        :loading="loadingButton"
-        @click="cancelPlan"
-        color="error"
-        :label="$t('paymentPlans.cancelButton')"
-      />
+      >
+        <q-btn
+          v-if="planButtons.cancel === 'allowed'"
+          :disable="disableButton"
+          :loading="loadingButton"
+          @click="cancelPlan"
+          color="error"
+          :label="$t('paymentPlans.cancelButton')"
+        />
+        <q-banner
+          v-else-if="planButtons.cancel === 'refused'"
+          class="bg-warning text-dark q-pa-md"
+        >
+          {{ $t('paymentPlans.billingDetailsMismatch') }}
+        </q-banner>
+      </template>
       <member-bucks-manage-billing
         v-else-if="!cardExists && billingMethod !== 'invoice'"
       />
-      <q-btn
-        v-else
-        :disable="disableButton"
-        :loading="loadingButton"
-        @click="resumePlan"
-        color="success"
-        :label="$t('paymentPlans.resumeButton')"
-      />
+      <template v-else>
+        <q-btn
+          v-if="planButtons.resume === 'allowed'"
+          :disable="disableButton"
+          :loading="loadingButton"
+          @click="resumePlan"
+          color="success"
+          :label="$t('paymentPlans.resumeButton')"
+        />
+        <q-banner
+          v-else-if="planButtons.resume === 'refused'"
+          class="bg-warning text-dark q-pa-md"
+        >
+          {{ $t('paymentPlans.billingDetailsMismatch') }}
+        </q-banner>
+      </template>
     </template>
   </q-page>
 </template>
@@ -223,6 +247,9 @@ export default defineComponent({
     },
     subscriptionStatus() {
       return this.profile.financial.subscriptionState;
+    },
+    planButtons() {
+      return this.profile.financial.planButtons;
     },
     subscriptionExpected() {
       return (

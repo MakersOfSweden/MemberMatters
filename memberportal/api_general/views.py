@@ -26,6 +26,7 @@ from services.discord import post_kiosk_swipe_to_discord
 from services.slack import post_kiosk_swipe_to_slack
 from services.captcha import verify_captcha, captcha_enabled
 from services.email_i18n import member_email_translation
+from subscriptions.transitions import Event, member_button
 import base64
 from urllib.parse import parse_qs, urlencode
 import hmac
@@ -518,6 +519,14 @@ class ProfileDetail(generics.GenericAPIView):
                 ),
                 "subscriptionState": p.subscription_status,
                 "billingMethod": p.billing_method,
+                "planButtons": {
+                    name: member_button(p, event).value
+                    for name, event in (
+                        ("cancel", Event.CANCEL),
+                        ("resume", Event.RESUME),
+                        ("signUp", Event.SIGN_UP),
+                    )
+                },
             },
             "permissions": {"staff": user.is_staff},
         }

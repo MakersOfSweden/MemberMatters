@@ -640,6 +640,8 @@ export default {
     cancelFailed: 'Avslut misslyckades',
     resumeFailed: 'Återstart misslyckades',
     resumeButton: 'Återstarta medlemskap',
+    billingDetailsMismatch:
+      'Ditt medlemskap kan inte ändras här just nu, eftersom något inte stämmer i dina betalningsuppgifter. Kontakta oss så löser vi det.',
     cancelling: 'Ditt medlemskap håller på att avslutas',
     cancellingDescription:
       'Ditt medlemskap kommer att avslutas på datumet {date}. Om du vill återstarta ditt medlemskap (se ovan), vänligen klicka nedan.',

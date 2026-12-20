@@ -8,10 +8,12 @@ import pytest
 from subscriptions.transitions import (
     AdminHeadsUp,
     Event,
+    MemberButton,
     Outcome,
     Status,
     admin_heads_up,
     decide,
+    member_button,
     status_of,
 )
 
@@ -147,3 +149,24 @@ class TestWithoutAStripeId:
 )
 def test_what_an_admins_buttons_warn_about(columns, expected):
     assert admin_heads_up(profile(*columns)) is expected
+
+
+@pytest.mark.parametrize(
+    "event, columns, expected",
+    [
+        (E.CANCEL, ("active", 1, "sub_1"), MemberButton.ALLOWED),
+        (E.CANCEL, ("cancelling", 1, "sub_1"), MemberButton.ALLOWED),
+        (E.CANCEL, ("active", 1, None), MemberButton.REFUSED),
+        (E.CANCEL, ("inactive", None, None), MemberButton.NO_SUBSCRIPTION),
+        (E.RESUME, ("cancelling", 1, "sub_1"), MemberButton.ALLOWED),
+        (E.RESUME, ("cancelling", 1, None), MemberButton.REFUSED),
+        (E.RESUME, ("inactive", 1, None), MemberButton.REFUSED),
+        (E.RESUME, ("inactive", 1, "sub_1"), MemberButton.REFUSED),
+        (E.RESUME, ("inactive", None, None), MemberButton.NO_SUBSCRIPTION),
+        (E.SIGN_UP, ("inactive", None, None), MemberButton.ALLOWED),
+        (E.SIGN_UP, ("active", None, None), MemberButton.REFUSED),
+        (E.SIGN_UP, ("inactive", None, "sub_1"), MemberButton.REFUSED),
+    ],
+)
+def test_what_a_members_button_does(event, columns, expected):
+    assert member_button(profile(*columns), event) is expected

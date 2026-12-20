@@ -87,6 +87,12 @@ Rules about the table:
   ended, the member signs up again. *Implemented.*
 - **A member may resume a cancellation made by an admin** (D11). An admin who wants
   to stop that locks the member. *Implemented.*
+- **A member learns that a command is refused before trying it.** Where the table
+  refuses a member's sign up, cancel or resume while the columns name a
+  subscription, the plan page shows a message to contact the organisers in place
+  of the button. Where the member has no subscription at all, as after Make Member,
+  the button is left out. The plan page reads this from `member_button()` in
+  `subscriptions/transitions.py`. *Implemented.*
 - **Stripe events about a subscription other than the member's current one are
   ignored**, except a paid subscription invoice, which admins are told about.
   *Implemented.* Phase 1b changes this: webhooks act on the subscription the event
