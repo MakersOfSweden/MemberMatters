@@ -3,7 +3,8 @@
     v-model:pagination="pagination"
     :rows="filteredMembers"
     :columns="columns"
-    :csv-columns="csvColumns"
+    :export-fields="exportFields"
+    export-key="members"
     :loading="loading"
     :grid="grid"
   >
@@ -71,7 +72,7 @@ import MemberTableShell from '@components/AdminTools/MemberTableShell.vue';
 import { MemberProfile } from 'types/member';
 import { memberMatchesQuery } from '../../utils/fuzzySearch';
 import { fetchAdminList } from '../../utils/adminFetch';
-import { CsvColumn } from '../../utils/memberExport';
+import { ExportField, memberExportFields } from '../../utils/memberExport';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
@@ -134,35 +135,10 @@ export default defineComponent({
         { label: this.$t('adminTools.accountOnly'), value: 'accountonly' },
       ];
     },
-    csvColumns(): CsvColumn<MemberProfile>[] {
-      return [
-        { header: this.$t('tableHeading.name'), value: (m) => m.name.full },
-        {
-          header: this.$t('tableHeading.screenName'),
-          value: (m) => m.screenName,
-        },
-        { header: this.$t('tableHeading.email'), value: (m) => m.email },
-        { header: this.$t('tableHeading.rfid'), value: (m) => m.rfid },
-        ...(this.features?.signup?.collectVehicleRegistrationPlate
-          ? [
-              {
-                header: this.$t('form.vehicleRegistrationPlate'),
-                value: (m: MemberProfile) => m.vehicleRegistrationPlate,
-              },
-            ]
-          : []),
-        {
-          header: this.$t('tableHeading.subscriptionStatus'),
-          value: (m) =>
-            this.$t(
-              `adminTools.subscriptionStatusString.${m.subscriptionStatus}`
-            ),
-        },
-        {
-          header: this.$t('tableHeading.status'),
-          value: (m) => this.$t(`adminTools.memberStatusString.${m.state}`),
-        },
-      ];
+    exportFields(): ExportField<MemberProfile>[] {
+      return memberExportFields(
+        Boolean(this.features?.signup?.collectVehicleRegistrationPlate)
+      );
     },
     columns() {
       return [

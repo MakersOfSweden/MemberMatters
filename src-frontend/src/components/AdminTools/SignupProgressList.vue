@@ -6,7 +6,8 @@
       v-model:pagination="pagination"
       :rows="filteredMembers"
       :columns="columns"
-      :csv-columns="csvColumns"
+      :export-fields="exportFields"
+      export-key="signup"
       csv-filename="signup-progress-export.csv"
       :loading="loading"
       :grid="grid"
@@ -226,7 +227,11 @@ import MemberTableShell from '@components/AdminTools/MemberTableShell.vue';
 import { MemberProfile } from 'types/member';
 import { memberMatchesQuery } from '../../utils/fuzzySearch';
 import { fetchAdminList } from '../../utils/adminFetch';
-import { CsvColumn } from '../../utils/memberExport';
+import {
+  ExportField,
+  memberExportFields,
+  signupStepsField,
+} from '../../utils/memberExport';
 import { memberStateColor } from '../../utils/memberStatus';
 import {
   enabledSignupSteps,
@@ -381,42 +386,16 @@ export default defineComponent({
         },
       ];
     },
-    csvColumns(): CsvColumn<SignupRow>[] {
-      return [
-        { header: this.$t('tableHeading.name'), value: (m) => m.name.full },
-        {
-          header: this.$t('tableHeading.screenName'),
-          value: (m) => m.screenName,
-        },
-        { header: this.$t('tableHeading.email'), value: (m) => m.email },
-        {
-          header: this.$t('tableHeading.status'),
-          value: (m) => this.$t(`adminTools.memberStatusString.${m.state}`),
-        },
-        {
-          header: this.$t('tableHeading.subscriptionStatus'),
-          value: (m) =>
-            this.$t(
-              `adminTools.subscriptionStatusString.${m.subscriptionStatus}`
-            ),
-        },
-        ...this.steps.map((step) => ({
-          header: this.stepLabel(step),
-          value: (m: SignupRow) =>
-            this.stepStateLabel(
-              signupStepState(step, m.requiredSteps, m.subscriptionStatus)
-            ),
-        })),
-        {
-          header: this.$t('adminTools.registrationDate'),
-          value: (m) => formatDate(m.registrationDate as unknown as Date),
-        },
-        {
-          header: this.$t('adminTools.lastSeen'),
-          value: (m) =>
-            m.lastSeen ? formatDate(m.lastSeen as unknown as Date) : '',
-        },
-      ];
+    exportFields(): ExportField<SignupRow>[] {
+      const fields = memberExportFields<SignupRow>(
+        Boolean(this.features?.signup?.collectVehicleRegistrationPlate)
+      );
+      if (this.steps.length) {
+        const afterState =
+          fields.findIndex((field) => field.key === 'state') + 1;
+        fields.splice(afterState, 0, signupStepsField<SignupRow>(this.steps));
+      }
+      return fields;
     },
   },
   mounted() {

@@ -26,7 +26,8 @@
 
           <member-export-buttons
             :members="rows"
-            :csv-columns="csvColumns"
+            :export-fields="exportFields"
+            :export-key="exportKey"
             :filename="csvFilename"
           />
         </div>
@@ -70,7 +71,7 @@ import CardSortControl from '@components/AdminTools/CardSortControl.vue';
 import MemberExportButtons from '@components/AdminTools/MemberExportButtons.vue';
 import MemberSummaryCard from '@components/AdminTools/MemberSummaryCard.vue';
 import { MemberProfile } from 'types/member';
-import { CsvColumn } from '../../utils/memberExport';
+import { ExportField } from '../../utils/memberExport';
 
 // The table, toolbar, card grid, sorting and export shared by the tabs of the
 // admin members page. Each tab supplies its rows (already filtered), columns
@@ -89,8 +90,13 @@ export default defineComponent({
       >,
       required: true,
     },
-    csvColumns: {
-      type: Array as PropType<CsvColumn<MemberProfile>[]>,
+    exportFields: {
+      type: Array as PropType<ExportField<MemberProfile>[]>,
+      required: true,
+    },
+    // Which tab's export choices to remember.
+    exportKey: {
+      type: String,
       required: true,
     },
     csvFilename: {
