@@ -160,6 +160,27 @@ class TestACancelledSubscriptionIsNeverRevived:
         assert old.state == Subscription.State.CANCELLED
         assert columns(member) == (plan_id, "sub_1", status)
 
+    @pytest.mark.parametrize(
+        "change, event",
+        [
+            (records.mark_active, Event.PAYMENT),
+            (records.mark_cancelling, Event.ADMIN_CANCEL_AT_PERIOD_END),
+        ],
+    )
+    def test_the_new_subscription_is_billed_the_way_the_member_is(self, change, event):
+        member = subscribed(status="inactive", billing_method="card")
+        records.adopt_profile_columns(locked(member))
+        old = Profile.objects.get(pk=member.pk).current_subscription
+        # Changed while the subscription was cancelled, which keeps its own.
+        Profile.objects.filter(pk=member.pk).update(billing_method="invoice")
+
+        new = change(locked(member), event)
+
+        assert new.billing_method == "invoice"
+        assert records.billing_method_matches(Profile.objects.get(pk=member.pk))
+        old.refresh_from_db()
+        assert old.billing_method == "card"
+
     def test_a_resume_is_refused(self):
         member = subscribed(status="inactive")
 

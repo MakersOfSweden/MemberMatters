@@ -270,12 +270,14 @@ def _change_status(profile, event, outcome, status, now):
     if current.state == Subscription.State.CANCELLED:
         # A cancelled subscription is never live again (D9): a new one takes
         # its place, for the same plan and Stripe subscription, so the columns
-        # end up as the code before the table left them.
+        # end up as the code before the table left them. Like every live
+        # subscription, it is billed the way the member is (D4); the cancelled
+        # one keeps the way it ended with.
         current = Subscription(
             payer=profile,
             plan_id=current.plan_id,
             external_ref=current.external_ref,
-            billing_method=current.billing_method,
+            billing_method=profile.billing_method,
             started_at=now,
         )
         profile.current_subscription = current
