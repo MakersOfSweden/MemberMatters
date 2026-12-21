@@ -885,7 +885,16 @@ export default defineComponent({
         .post(`/api/admin/members/${this.member.id}/cancel-membership/`, {
           timing: this.adminDialogs.cancelMembership.timing,
         })
-        .then(() => {
+        .then((response) => {
+          // Stripe refused the cancel, so nothing changed. Say so, and keep the
+          // dialog open with its heads-up on how to correct the member.
+          if (response.data?.success === false) {
+            this.$q.dialog({
+              title: this.$t('error.error'),
+              message: this.$t('adminTools.cancelMembershipFailed'),
+            });
+            return;
+          }
           this.adminDialogs.cancelMembership.isOpen = false;
           this.$emit('memberUpdated');
         })

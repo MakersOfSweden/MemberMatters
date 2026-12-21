@@ -489,6 +489,8 @@ export default {
     cancelMembershipTitle: 'Avsluta den här medlemmens medlemskap?',
     cancelMembershipDescription:
       'Avslutar medlemmens Stripe-prenumeration om någon är aktiv och inaktiverar medlemmen.',
+    cancelMembershipFailed:
+      'Stripe godtog inte avslutet, så ingenting ändrades och medlemmen är fortfarande aktiv. Om medlemmens Stripe-prenumeration redan har upphört, rätta faktureringsfälten i Django-admin och avsluta sedan igen.',
     cancelTimingLabel: 'När ska avslutet träda i kraft?',
     cancelTimingAtPeriodEnd:
       'Vid slutet av den aktuella betalningsperioden (medlemmen behåller åtkomsten tills dess)',

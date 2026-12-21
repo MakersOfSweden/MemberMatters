@@ -116,12 +116,18 @@ inconsistent:
   sign up. Only the plan used to block a signup.
 
 **D16. An admin's Make Member and Cancel membership work whatever the billing
-columns say.** Where the columns are inconsistent, each button still acts:
+columns say, unless Stripe refuses.** Where the columns are inconsistent, each
+button still acts:
 
 - Make Member changes access only: it activates the member and leaves the columns
   and rows as they are.
 - Cancel membership without a Stripe ID deactivates the member and leaves the
   columns and rows as they are. This replaces D8's rule that refused it.
+- Cancel membership where the columns say inactive but still name a Stripe
+  subscription acts on that subscription, as for any member with a Stripe ID. If
+  Stripe refuses, for instance because the subscription has already ended,
+  nothing changes, and the admin is told that the cancel failed and to correct
+  the columns in the Django admin before cancelling again.
 
 Where the button's result leaves the columns inconsistent, its dialog warns the
 admin that the billing check will keep reporting the member until the columns are

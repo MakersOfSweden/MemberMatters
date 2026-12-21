@@ -75,13 +75,15 @@ Rules about the table:
   on an existing subscription calls Stripe with its ID, so without one it is
   refused as a data error, which the billing check reports
   (`status_without_subscription`). A missing plan is an error. *Implemented.*
-- **An admin's buttons work whatever the columns say** (D16). An admin's cancel
-  without a Stripe ID, at period end or now, deactivates the member and leaves the
-  columns and rows as they are. *Implemented.* Make Member and Cancel membership
-  warn the admin where the result leaves the columns inconsistent: both when the
-  columns say inactive but still name a Stripe subscription, and Cancel
-  membership when there is no Stripe ID to cancel by. The warnings come from
-  `admin_heads_up()` in `subscriptions/transitions.py`. *Implemented.*
+- **An admin's buttons work whatever the columns say, unless Stripe refuses**
+  (D16). An admin's cancel without a Stripe ID, at period end or now, deactivates
+  the member and leaves the columns and rows as they are. *Implemented.* A cancel
+  that Stripe refuses changes nothing, and the admin's dialog says it failed.
+  *Implemented.* Make Member and Cancel membership warn the admin where the result
+  leaves the columns inconsistent: both when the columns say inactive but still
+  name a Stripe subscription, and Cancel membership when there is no Stripe ID to
+  cancel by. The warnings come from `admin_heads_up()` in
+  `subscriptions/transitions.py`. *Implemented.*
 - **A cancelled subscription is never live again** (D9). An event that would make
   one live starts a new subscription with the same plan and Stripe ID, and the
   cancelled row stays cancelled. *Implemented.*

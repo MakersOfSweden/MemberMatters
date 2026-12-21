@@ -500,6 +500,8 @@ export default {
     cancelMembershipTitle: 'Cancel this member’s membership?',
     cancelMembershipDescription:
       "Cancels the member's Stripe subscription if one is active, and deactivates them.",
+    cancelMembershipFailed:
+      "Stripe didn't accept the cancellation, so nothing changed and the member is still active. If their Stripe subscription has already ended, correct their billing fields in the Django admin, then cancel again.",
     cancelTimingLabel: 'When should the cancellation take effect?',
     cancelTimingAtPeriodEnd:
       'At end of current billing period (member keeps access until then)',
