@@ -3,6 +3,7 @@ code before the Subscription table did, None versus "" included, and the rows
 saying the same. Each change is refused unless the transition table allows it."""
 
 import pytest
+from django.utils import timezone
 
 from profile.models import Profile
 from subscriptions import records
@@ -313,6 +314,60 @@ class TestAdoption:
         cancelled.refresh_from_db()
         assert (cancelled.plan_id, cancelled.version) == (plan, 1)
         assert records.mirror_matches(locked(member))
+
+    def test_a_plan_of_the_same_tier_updates_the_row_in_place(self):
+        member = subscribed()
+        records.adopt_profile_columns(locked(member))
+        dearer = PaymentPlanFactory(member_tier=member.membership_plan.member_tier)
+        Profile.objects.filter(pk=member.pk).update(membership_plan=dearer)
+
+        assert records.adopt_profile_columns(locked(member))
+
+        current = member.subscriptions.get()
+        assert current.plan == dearer
+        assert current.state == Subscription.State.ACTIVE
+        assert current.version == 2
+
+    def test_a_plan_of_another_tier_starts_a_new_subscription(self):
+        member = subscribed()
+        records.adopt_profile_columns(locked(member))
+        first = Profile.objects.get(pk=member.pk).current_subscription
+        other_tier = PaymentPlanFactory()
+        Profile.objects.filter(pk=member.pk).update(membership_plan=other_tier)
+        now = timezone.now()
+
+        records.adopt_profile_columns(locked(member), now=now)
+
+        first.refresh_from_db()
+        assert first.plan == member.membership_plan
+        assert first.state == Subscription.State.CANCELLED
+        assert first.cancelled_at == now
+        current = Profile.objects.get(pk=member.pk).current_subscription
+        assert (current.plan, current.external_ref, current.state) == (
+            other_tier,
+            "sub_1",
+            Subscription.State.ACTIVE,
+        )
+        assert current.started_at == now
+
+    def test_a_new_row_for_the_same_stripe_subscription_starts_now(self):
+        member = subscribed(status="inactive")
+        records.adopt_profile_columns(locked(member))
+        Profile.objects.filter(pk=member.pk).update(subscription_status="active")
+        now = timezone.now()
+
+        records.adopt_profile_columns(locked(member), now=now)
+
+        assert Profile.objects.get(pk=member.pk).current_subscription.started_at == now
+
+    def test_a_row_for_another_stripe_subscription_has_no_start(self):
+        member = subscribed()
+        records.adopt_profile_columns(locked(member))
+        Profile.objects.filter(pk=member.pk).update(stripe_subscription_id="sub_2")
+
+        records.adopt_profile_columns(locked(member))
+
+        assert Profile.objects.get(pk=member.pk).current_subscription.started_at is None
 
     def test_emptied_columns_close_the_row(self):
         member = subscribed()

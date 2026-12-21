@@ -91,7 +91,10 @@ Rules about the table:
 - **A subscription keeps its tier** (D17). Columns naming another plan of the same
   tier update the current subscription in place. Columns naming a plan of another
   tier end it and start a new one with the same Stripe subscription.
-  *Decided, phase 1a.*
+  *Implemented.*
+- **Adoption records when it ends or starts a subscription.** A subscription the
+  columns end ends now, and a new one that takes over the same Stripe subscription
+  starts now. *Implemented.*
 - **Resuming is possible only while `cancelling`** (D10). After a subscription has
   ended, the member signs up again. *Implemented.*
 - **A member may resume a cancellation made by an admin** (D11). An admin who wants

@@ -107,6 +107,21 @@ def _close(subscription, now):
     _save(subscription)
 
 
+def _same_tier(subscription, profile):
+    """Whether the columns' plan is a plan of the subscription's tier (D17).
+
+    A plan missing on either side is a correction of inconsistent columns, not
+    a move to another tier.
+    """
+    if (
+        subscription.plan_id is None
+        or profile.membership_plan_id is None
+        or subscription.plan_id == profile.membership_plan_id
+    ):
+        return True
+    return subscription.plan.member_tier_id == profile.membership_plan.member_tier_id
+
+
 def adopt_profile_columns(profile, now=None):
     """Bring the member's subscription rows in line with the Profile columns.
 
@@ -123,13 +138,16 @@ def adopt_profile_columns(profile, now=None):
         and current.state != Subscription.State.CANCELLED
         and has_billing_columns(profile)
         and current.external_ref == profile.stripe_subscription_id
+        and _same_tier(current, profile)
     ):
-        # The same subscription, with another plan or status. A cancelled one
-        # is never changed (D1): columns that differ from it, such as a status
-        # set back to active in the Django admin, start a new row below, as a
-        # payment would (D9).
+        # The same subscription, with another plan of its tier or another
+        # status. A cancelled one is never changed (D1), and a subscription
+        # keeps its tier (D17): columns that differ from either start a new
+        # row below, as a payment would (D9).
         current.plan_id = profile.membership_plan_id
         _set_status(current, profile.subscription_status)
+        if current.state == Subscription.State.CANCELLED:
+            current.cancelled_at = current.cancelled_at or now
         _save(current)
         logger.warning(
             "Updated subscription %s of profile %s from its billing columns.",
@@ -141,11 +159,20 @@ def adopt_profile_columns(profile, now=None):
     if current is not None and current.state != Subscription.State.CANCELLED:
         _close(current, now)
     if has_billing_columns(profile):
+        # A row taking over the Stripe subscription of the one it replaces
+        # starts now, as one started by a payment does (D9). Otherwise when it
+        # started is unknown.
+        same_stripe_subscription = (
+            current is not None
+            and bool(current.external_ref)
+            and current.external_ref == profile.stripe_subscription_id
+        )
         adopted = Subscription(
             payer=profile,
             plan_id=profile.membership_plan_id,
             external_ref=profile.stripe_subscription_id,
             billing_method=profile.billing_method,
+            started_at=now if same_stripe_subscription else None,
         )
         _set_status(adopted, profile.subscription_status)
         _save(adopted)
