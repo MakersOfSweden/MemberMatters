@@ -1,8 +1,9 @@
 """Bring every member's subscription rows in line with their billing columns.
 
-Run it after a rollback to code from before the Subscription table, before
-deploying the newer code again: the older code wrote only the columns. Safe to
-run at any time, since a member whose rows already match is left alone.
+Run it after moving to the newer code again, when code from before the
+Subscription table ran on the upgraded database without the backup being
+restored: the older code wrote only the columns. Safe to run at any time, since
+a member whose rows already match is left alone.
 """
 
 from django.core.management.base import BaseCommand

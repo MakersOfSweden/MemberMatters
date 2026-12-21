@@ -100,7 +100,9 @@ A member whose billing fields don't agree, such as a plan or status without a St
 
 A plan or tier that members are on, or have been on, can no longer be deleted, because their subscription history refers to it. The admin page says so; hide the plan or tier from new signups instead.
 
-If you go back to the previous version without restoring your backup, it keeps writing only the profile fields. After you move to the new version again, bring the table up to date once:
+Going back to the previous version needs your backup restored, as [Going back](#going-back-to-the-previous-version) describes. The previous version doesn't know about the subscription table: on the upgraded database it can't delete a member, or a plan or tier that members have been on, and it writes only the profile fields.
+
+If you went back without restoring your backup anyway, bring the table up to date once after you move to the new version again:
 
 ```bash
 docker exec membermatters python3 manage.py adopt_billing_columns
