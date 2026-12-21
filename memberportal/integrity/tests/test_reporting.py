@@ -147,9 +147,18 @@ class TestTasks:
         weekly = scheduled["integrity_weekly_digest"]
         assert weekly.day_of_week == {1}
 
-    def test_a_run_or_digest_not_started_within_an_hour_is_dropped(self):
+    def test_a_run_or_digest_not_started_within_an_hour_is_dropped(self, monkeypatch):
         # Through the scheduler beat runs with, which keeps only some of the
         # options a periodic task is registered with.
+        #
+        # The scheduler calls close_old_connections() while it loads, which is
+        # right for long-running beat but here closes the test's own
+        # connection mid-transaction. On PostgreSQL every later query then
+        # fails; SQLite hides it because Django never closes an in-memory
+        # test database.
+        monkeypatch.setattr(
+            "django_celery_beat.schedulers.close_old_connections", lambda: None
+        )
         tasks.setup_periodic_tasks(app)
         DatabaseScheduler(app=app)
 
