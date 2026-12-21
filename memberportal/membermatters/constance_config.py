@@ -521,7 +521,7 @@ CONSTANCE_CONFIG = {
     ),
     "ENABLE_LAST_SEEN_PAGE": (
         True,
-        "Enable the Last Seen page that shows member last seen data.",
+        "Enable the Last Seen page, which shows when each member was last seen, for regular members. Admins can always see it.",
     ),
     "ENABLE_RECENT_SWIPES_PAGE": (
         True,
