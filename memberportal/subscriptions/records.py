@@ -120,10 +120,14 @@ def adopt_profile_columns(profile, now=None):
     current = profile.current_subscription
     if (
         current is not None
+        and current.state != Subscription.State.CANCELLED
         and has_billing_columns(profile)
         and current.external_ref == profile.stripe_subscription_id
     ):
-        # The same subscription, with another plan or status.
+        # The same subscription, with another plan or status. A cancelled one
+        # is never changed (D1): columns that differ from it, such as a status
+        # set back to active in the Django admin, start a new row below, as a
+        # payment would (D9).
         current.plan_id = profile.membership_plan_id
         _set_status(current, profile.subscription_status)
         _save(current)
@@ -134,7 +138,7 @@ def adopt_profile_columns(profile, now=None):
         )
         return True
 
-    if current is not None:
+    if current is not None and current.state != Subscription.State.CANCELLED:
         _close(current, now)
     if has_billing_columns(profile):
         adopted = Subscription(

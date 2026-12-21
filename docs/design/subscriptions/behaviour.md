@@ -83,6 +83,9 @@ Rules about the table:
 - **A cancelled subscription is never live again** (D9). An event that would make
   one live starts a new subscription with the same plan and Stripe ID, and the
   cancelled row stays cancelled. *Implemented.*
+- **Columns that differ from a cancelled current subscription start a new one**
+  (D4, D9), such as a status set back to `active` in the Django admin, or by older
+  code after a rollback. The cancelled row keeps its plan and status. *Implemented.*
 - **Resuming is possible only while `cancelling`** (D10). After a subscription has
   ended, the member signs up again. *Implemented.*
 - **A member may resume a cancellation made by an admin** (D11). An admin who wants
@@ -154,7 +157,6 @@ Decided rules the current code does not follow yet.
 | Rule | Current code | Lands in |
 | --- | --- | --- |
 | D13: "Become a member again" | Shows the plan picker without that wording | Before phase 2 |
-| D1: a cancelled subscription never becomes live again | Setting `subscription_status` from `inactive` to `active` in the Django admin, or older code after a rollback, makes the cancelled current subscription live again instead of starting a new one | With MemberMatters' own clock |
 
 ## Out of scope
 

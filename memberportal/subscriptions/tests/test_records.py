@@ -277,6 +277,43 @@ class TestAdoption:
         old = member.subscriptions.get(external_ref="sub_1")
         assert old.state == Subscription.State.CANCELLED
 
+    @pytest.mark.parametrize("status", ["pending", "active", "cancelling"])
+    def test_a_cancelled_row_is_never_live_again(self, status):
+        # Columns left inactive with a plan and a Stripe ID, then set back to
+        # live in the Django admin, or by older code after a rollback.
+        member = subscribed(status="inactive")
+        records.adopt_profile_columns(locked(member))
+        cancelled = Profile.objects.get(pk=member.pk).current_subscription
+        Profile.objects.filter(pk=member.pk).update(subscription_status=status)
+
+        assert records.adopt_profile_columns(locked(member))
+
+        cancelled.refresh_from_db()
+        assert cancelled.state == Subscription.State.CANCELLED
+        assert cancelled.version == 1
+        current = Profile.objects.get(pk=member.pk).current_subscription
+        assert current != cancelled
+        assert (current.plan_id, current.external_ref, current.legacy_status) == (
+            cancelled.plan_id,
+            "sub_1",
+            status,
+        )
+
+    def test_a_cancelled_row_keeps_its_plan(self):
+        member = subscribed(status="inactive")
+        records.adopt_profile_columns(locked(member))
+        cancelled = Profile.objects.get(pk=member.pk).current_subscription
+        plan = cancelled.plan_id
+        Profile.objects.filter(pk=member.pk).update(
+            membership_plan=PaymentPlanFactory()
+        )
+
+        records.adopt_profile_columns(locked(member))
+
+        cancelled.refresh_from_db()
+        assert (cancelled.plan_id, cancelled.version) == (plan, 1)
+        assert records.mirror_matches(locked(member))
+
     def test_emptied_columns_close_the_row(self):
         member = subscribed()
         records.adopt_profile_columns(locked(member))
