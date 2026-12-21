@@ -234,7 +234,9 @@ def paid_but_pending(ctx):
         invoice = subscription.latest_invoice
         if invoice is None or invoice.status != "paid":
             continue
-        if local.state_locked:
+        # As the invoice.paid webhook decides: a lock only holds the payment
+        # of a member who isn't active yet.
+        if local.state_locked and local.member_state != "active":
             severity = Severity.INFO
             cause = (
                 "The member is locked, so the payment is held until an admin "
@@ -631,15 +633,17 @@ def webhook_endpoint(ctx):
     expected = _normalise_url(ctx.webhook_url)
     endpoints = ctx.snapshot.webhook_endpoints
     matches = [e for e in endpoints if _normalise_url(e.url) == expected]
+    # Each problem is an issue of its own, so a new one isn't hidden by an
+    # older one that was already emailed about or acknowledged.
     common = dict(
         check="webhook_endpoint",
         severity=Severity.CRITICAL,
-        subject="endpoint",
         mm=f"expects events at {ctx.webhook_url}",
     )
 
     if not matches:
         yield Finding(
+            subject="endpoint:missing",
             message="No Stripe webhook endpoint for this site",
             stripe=f"{len(endpoints)} endpoint(s), none for this URL",
             cause=(
@@ -658,6 +662,7 @@ def webhook_endpoint(ctx):
     enabled = [e for e in matches if e.status == "enabled"]
     if not enabled:
         yield Finding(
+            subject="endpoint:disabled",
             message="Stripe webhook endpoint is disabled",
             stripe_ref=matches[0].id,
             stripe=f"{matches[0].id} is {matches[0].status}",
@@ -678,6 +683,7 @@ def webhook_endpoint(ctx):
     missing = [event_type for event_type in ctx.handled_events if not sent(event_type)]
     if missing:
         yield Finding(
+            subject="endpoint:events",
             message="Stripe webhook endpoint is missing events",
             stripe_ref=enabled[0].id,
             stripe=f"doesn't send {', '.join(missing)}",
@@ -686,16 +692,25 @@ def webhook_endpoint(ctx):
                 "Add them to the endpoint in the Stripe dashboard under Developers "
                 "→ Webhooks."
             ),
+            refs=tuple(missing),
             **common,
         )
 
 
 def undelivered_events(ctx):
+    """Billing events about members that Stripe couldn't deliver.
+
+    Stripe only says whether an event reached every endpoint on the account,
+    not which one failed, so events about anyone else are left out: they are
+    most likely another integration's.
+    """
     cutoff = ctx.now - ctx.settle
+    customers = {local.customer_id for local in ctx.local if local.customer_id}
     events = [
         event
         for event in ctx.snapshot.undelivered_events
         if event.type in ctx.handled_events
+        and event.customer in customers
         and (event.created is None or event.created <= cutoff)
     ]
     if not events:
@@ -706,7 +721,11 @@ def undelivered_events(ctx):
         subject="events",
         message=f"{len(events)} billing event(s) not delivered",
         stripe=f"{len(events)} undelivered in the last 7 days",
-        cause="Stripe couldn't deliver them here. It retries for up to 3 days.",
+        cause=(
+            "Stripe couldn't deliver them to at least one of the account's "
+            "webhook endpoints, which may not be this site's. It retries for up "
+            "to 3 days."
+        ),
         action=(
             "Look at the failed deliveries in the Stripe dashboard under "
             "Developers → Webhooks. Members they affect show up as their own issues."
@@ -717,6 +736,7 @@ def undelivered_events(ctx):
                 for event in events[:20]
             ]
         },
+        refs=tuple(event.id for event in events),
     )
 
 

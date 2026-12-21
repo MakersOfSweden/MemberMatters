@@ -22,7 +22,8 @@ STALE_AFTER = timedelta(hours=36)
 
 MAX_ISSUES = 500
 
-_SHOWN_DETAILS = ("mm", "stripe", "cause", "action")
+# Details sent as fields of their own, or only kept for the store.
+_NOT_EXTRA = ("mm", "stripe", "cause", "action", "refs")
 
 
 def serialize_run(run):
@@ -57,7 +58,7 @@ def serialize_issue(issue):
         "stripe": details.get("stripe", ""),
         "cause": details.get("cause", ""),
         "action": details.get("action", ""),
-        "extra": {k: v for k, v in details.items() if k not in _SHOWN_DETAILS},
+        "extra": {k: v for k, v in details.items() if k not in _NOT_EXTRA},
         "memberId": profile.user_id if profile else None,
         "memberName": profile.get_full_name() if profile else None,
         "stripeRef": issue.stripe_ref,
@@ -75,6 +76,13 @@ def serialize_issue(issue):
         "acknowledgedAt": issue.acknowledged_at,
         "notes": issue.notes,
     }
+
+
+def _already_running():
+    return Response(
+        {"success": False, "message": "billingIntegrity.alreadyRunning"},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 def _issues():
@@ -121,9 +129,8 @@ class IntegrityStatus(APIView):
                     if enabled and celery_configured
                     else None
                 ),
-                "running": full_runs()
-                .filter(status=IntegrityRun.Status.RUNNING)
-                .exists(),
+                # Any run, member re-checks included: none can start meanwhile.
+                "running": runner.is_running(),
                 "lastRun": serialize_run(full_runs().order_by("-started_at").first()),
                 "lastCompleteRun": serialize_run(last_complete),
                 "stale": stale,
@@ -221,11 +228,8 @@ class IntegrityRunNow(APIView):
                 {"success": False, "message": "billingIntegrity.noCelery"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        if full_runs().filter(status=IntegrityRun.Status.RUNNING).exists():
-            return Response(
-                {"success": False, "message": "billingIntegrity.alreadyRunning"},
-                status=status.HTTP_409_CONFLICT,
-            )
+        if runner.is_running():
+            return _already_running()
 
         try:
             run_integrity_checks.delay(
@@ -270,7 +274,10 @@ class MemberIntegrityIssues(APIView):
                 {"success": False, "message": "billingIntegrity.disabled"},
                 status=status.HTTP_409_CONFLICT,
             )
-        outcome = runner.run(
-            IntegrityRun.Trigger.MEMBER, user=request.user, profile=profile
-        )
+        try:
+            outcome = runner.run(
+                IntegrityRun.Trigger.MEMBER, user=request.user, profile=profile
+            )
+        except runner.AlreadyRunning:
+            return _already_running()
         return self._response(profile, outcome.run)

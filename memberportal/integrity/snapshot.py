@@ -39,9 +39,11 @@ UNDELIVERED_EVENTS_WINDOW = timedelta(days=7)
 
 
 def _id(value):
-    if isinstance(value, dict):
-        return value.get("id")
-    return value or None
+    # Tested for a string rather than a dict, so an expanded object that isn't
+    # a dict fails loudly instead of being taken as the id.
+    if value is None or isinstance(value, str):
+        return value or None
+    return value.get("id")
 
 
 def _when(value):
@@ -56,7 +58,7 @@ def parse_subscription(data):
 
     latest_invoice = None
     invoice = data.get("latest_invoice")
-    if isinstance(invoice, dict):
+    if invoice is not None and not isinstance(invoice, str):
         transitions = invoice.get("status_transitions") or {}
         latest_invoice = StripeInvoice(
             id=invoice.get("id"),
@@ -111,15 +113,15 @@ def parse_event(data):
     )
 
 
-def _is_missing(error):
+def is_missing(error):
     return (
-        isinstance(error, stripe.error.InvalidRequestError)
+        isinstance(error, stripe.InvalidRequestError)
         and getattr(error, "code", None) == "resource_missing"
     )
 
 
 def describe_error(error):
-    if isinstance(error, stripe.error.AuthenticationError):
+    if isinstance(error, stripe.AuthenticationError):
         return "Stripe refused the secret key"
     message = getattr(error, "user_message", None) or str(error) or type(error).__name__
     return f"Stripe error: {message}"
@@ -141,12 +143,12 @@ def _fetch_part(snapshot, part, fetch, optional=False):
     except StripeBudgetExceeded as error:
         snapshot.budget_exhausted = True
         snapshot.skipped[part] = SkippedPart(str(error))
-    except stripe.error.PermissionError as error:
+    except stripe.PermissionError as error:
         snapshot.skipped[part] = SkippedPart(
             f"the Stripe key may not read {part.replace('_', ' ')}",
             incomplete=not optional,
         )
-    except stripe.error.StripeError as error:
+    except stripe.StripeError as error:
         snapshot.skipped[part] = SkippedPart(describe_error(error))
 
 
@@ -181,8 +183,8 @@ def build_snapshot(
                     subscription_id,
                     expand=["latest_invoice"],
                 )
-            except stripe.error.InvalidRequestError as error:
-                if _is_missing(error):
+            except stripe.InvalidRequestError as error:
+                if is_missing(error):
                     snapshot.missing_subscriptions.add(subscription_id)
                 else:
                     snapshot.fetch_errors.append(
@@ -191,16 +193,12 @@ def build_snapshot(
                 continue
             snapshot.subscriptions[subscription_id] = parse_subscription(data)
 
-    _fetch_part(snapshot, SUBSCRIPTIONS, fetch_subscriptions)
-    if not full:
-        return snapshot
-
     def fetch_prices():
         for price_id in sorted(set(price_ids)):
             try:
                 data = reader.call(stripe.Price.retrieve, price_id)
-            except stripe.error.InvalidRequestError as error:
-                if not _is_missing(error):
+            except stripe.InvalidRequestError as error:
+                if not is_missing(error):
                     raise
                 snapshot.missing_prices.add(price_id)
                 continue
@@ -224,7 +222,11 @@ def build_snapshot(
             )
         ]
 
-    _fetch_part(snapshot, PRICES, fetch_prices)
-    _fetch_part(snapshot, WEBHOOK_ENDPOINTS, fetch_webhook_endpoints, optional=True)
-    _fetch_part(snapshot, EVENTS, fetch_events, optional=True)
+    if full:
+        _fetch_part(snapshot, PRICES, fetch_prices)
+        _fetch_part(snapshot, WEBHOOK_ENDPOINTS, fetch_webhook_endpoints, optional=True)
+        _fetch_part(snapshot, EVENTS, fetch_events, optional=True)
+    # Subscriptions last: the members are read right after the snapshot, and
+    # the sooner after Stripe's side, the less can change in between.
+    _fetch_part(snapshot, SUBSCRIPTIONS, fetch_subscriptions)
     return snapshot

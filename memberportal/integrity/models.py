@@ -9,9 +9,6 @@ class Severity(models.TextChoices):
     CRITICAL = "critical", "Critical"
 
 
-SEVERITY_RANK = {Severity.INFO: 0, Severity.WARNING: 1, Severity.CRITICAL: 2}
-
-
 class Source(models.TextChoices):
     """Which local record of a subscription a finding compares with Stripe.
 
@@ -83,6 +80,18 @@ class IntegrityRun(models.Model):
     @property
     def is_full(self):
         return self.profile_id is None and self.trigger != self.Trigger.MEMBER
+
+
+class IntegrityLock(models.Model):
+    """One row, locked while a run starts, so that two runs starting at once
+    can't both find nothing running.
+
+    It's locked with an UPDATE rather than select_for_update(), which SQLite
+    ignores: an UPDATE takes the write lock there too.
+    """
+
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    taken_at = models.DateTimeField(null=True, blank=True)
 
 
 class IntegrityIssue(models.Model):

@@ -1,11 +1,13 @@
 """A whole run against a fake Stripe: what it records, resolves and emails."""
 
+import threading
 import time
 from datetime import timedelta
 
 import pytest
 import stripe
 from constance.test import override_config
+from django.db import connection
 from django.forms.models import model_to_dict
 from django.utils import timezone
 
@@ -97,8 +99,10 @@ class TestRun:
 
         run()
 
+        # Once for the snapshot, and once more to confirm the critical issue.
         assert [call[1] for call in fake_stripe.calls_to("Subscription.retrieve")] == [
-            ("sub_anna",)
+            ("sub_anna",),
+            ("sub_anna",),
         ]
         assert open_checks() == ["ended_in_stripe"]
 
@@ -202,7 +206,7 @@ class TestRun:
         fake_stripe.subscriptions["sub_anna"]["status"] = "unpaid"
         run()
         fake_stripe.subscriptions["sub_anna"]["status"] = "active"
-        fake_stripe.errors["Subscription.list"] = stripe.error.APIError("down")
+        fake_stripe.errors["Subscription.list"] = stripe.APIError("down")
 
         result = run()
 
@@ -213,7 +217,7 @@ class TestRun:
     def test_a_restricted_key_without_webhook_access_still_completes(
         self, in_sync, fake_stripe
     ):
-        fake_stripe.errors["WebhookEndpoint.list"] = stripe.error.PermissionError(
+        fake_stripe.errors["WebhookEndpoint.list"] = stripe.PermissionError(
             "no permission"
         )
 
@@ -225,7 +229,7 @@ class TestRun:
         ]
 
     def test_a_failed_price_fetch_makes_the_run_incomplete(self, in_sync, fake_stripe):
-        fake_stripe.errors["Price.retrieve"] = stripe.error.APIError("down")
+        fake_stripe.errors["Price.retrieve"] = stripe.APIError("down")
 
         result = run()
 
@@ -236,6 +240,25 @@ class TestRun:
 
         with pytest.raises(runner.AlreadyRunning):
             run()
+
+    def test_one_run_at_a_time_member_rechecks_included(self, in_sync):
+        recheck = IntegrityRun.objects.create(
+            trigger=IntegrityRun.Trigger.MEMBER, profile=in_sync
+        )
+
+        with pytest.raises(runner.AlreadyRunning):
+            run()
+        recheck.delete()
+        IntegrityRun.objects.create(trigger=IntegrityRun.Trigger.SCHEDULE)
+        with pytest.raises(runner.AlreadyRunning):
+            runner.run(IntegrityRun.Trigger.MEMBER, profile=in_sync)
+
+    def test_a_dry_run_doesnt_wait_for_a_running_run(self, in_sync, fake_stripe):
+        IntegrityRun.objects.create(trigger=IntegrityRun.Trigger.SCHEDULE)
+
+        outcome = runner.run(IntegrityRun.Trigger.COMMAND, dry_run=True)
+
+        assert outcome.run.status == IntegrityRun.Status.COMPLETE
 
     def test_a_run_that_died_is_marked_failed(self, in_sync):
         dead = IntegrityRun.objects.create(
@@ -266,6 +289,204 @@ class TestRun:
         assert outbox == []
         results = {source: results for source, _ctx, results in outcome.checked}
         assert results[Source.LEGACY].findings[(Source.LEGACY, "unpaid_but_active")]
+
+
+@pytest.fixture
+def after_listing(fake_stripe, monkeypatch):
+    """Runs a change right after Stripe lists the subscriptions, as if it
+    happened while the run was reading Stripe."""
+    changes = []
+    listing = fake_stripe.subscription_list
+
+    def list_then_change(**params):
+        page = listing(**params)
+        while changes:
+            changes.pop()()
+        return page
+
+    monkeypatch.setattr(stripe.Subscription, "list", list_then_change)
+    return changes.append
+
+
+class TestConfirmation:
+    """A critical finding is read again before it's recorded, so a change made
+    while the run read Stripe isn't reported as drift."""
+
+    def test_a_member_who_cancels_mid_run_isnt_reported(
+        self, in_sync, fake_stripe, after_listing, outbox
+    ):
+        def cancel():
+            fake_stripe.subscriptions["sub_anna"].update(
+                cancel_at_period_end=True, canceled_at=int(time.time())
+            )
+            Profile.objects.filter(pk=in_sync.pk).update(
+                subscription_status="cancelling"
+            )
+
+        after_listing(cancel)
+
+        result = run()
+
+        assert open_checks() == []
+        assert result.status == IntegrityRun.Status.COMPLETE
+
+    def test_a_subscription_that_ends_mid_run_isnt_reported(
+        self, in_sync, fake_stripe, after_listing
+    ):
+        def end():
+            fake_stripe.subscriptions["sub_anna"].update(
+                status="canceled", ended_at=int(time.time())
+            )
+            Profile.objects.filter(pk=in_sync.pk).update(
+                subscription_status="inactive",
+                stripe_subscription_id=None,
+                membership_plan=None,
+            )
+
+        after_listing(end)
+
+        run()
+
+        assert open_checks() == []
+
+    def test_leaves_the_members_open_issues_as_they_are(
+        self, in_sync, fake_stripe, after_listing
+    ):
+        fake_stripe.subscriptions["sub_anna"]["status"] = "unpaid"
+        run()
+
+        def end():
+            fake_stripe.subscriptions["sub_anna"]["status"] = "canceled"
+            Profile.objects.filter(pk=in_sync.pk).update(
+                subscription_status="cancelling"
+            )
+
+        after_listing(end)
+
+        run()
+
+        issue = IntegrityIssue.objects.get()
+        assert issue.check_name == "unpaid_but_active"
+        assert issue.resolved_at is None
+        assert issue.occurrences == 1
+
+    def test_a_real_critical_issue_is_recorded(self, billing_on, fake_stripe):
+        profile = member(subscription_status="cancelling")
+        fake_stripe.add("sub_anna", "cus_anna", profile.membership_plan.stripe_id)
+
+        result = run()
+
+        assert open_checks() == ["cancel_not_scheduled"]
+        assert [call[1] for call in fake_stripe.calls_to("Subscription.retrieve")] == [
+            ("sub_anna",)
+        ]
+        assert result.stripe_requests == len(fake_stripe.calls)
+
+    def test_one_that_cant_be_confirmed_waits_for_the_next_run(
+        self, billing_on, fake_stripe
+    ):
+        profile = member(subscription_status="cancelling")
+        fake_stripe.add("sub_anna", "cus_anna", profile.membership_plan.stripe_id)
+        fake_stripe.errors["Subscription.retrieve"] = stripe.APIError("down")
+
+        result = run()
+
+        assert open_checks() == []
+        assert result.status == IntegrityRun.Status.INCOMPLETE
+        assert "couldn't confirm sub_anna" in result.skipped_checks[0]["reason"]
+
+
+def undelivered(event_id, customer="cus_anna"):
+    return {
+        "id": event_id,
+        "object": "event",
+        "type": "invoice.paid",
+        "created": 1_600_000_000,
+        "data": {"object": {"id": f"in_{event_id}", "customer": customer}},
+    }
+
+
+class TestAnIssueThatGrows:
+    """An acknowledged issue covering several things (undelivered events) asks
+    for attention again when it comes to cover a new one."""
+
+    @pytest.fixture
+    def acknowledged_event(self, in_sync, fake_stripe):
+        fake_stripe.events = [undelivered("evt_1")]
+        run()
+        IntegrityIssue.objects.update(acknowledged_at=timezone.now())
+
+    def test_stays_acknowledged_while_it_covers_the_same(
+        self, acknowledged_event, fake_stripe
+    ):
+        run()
+
+        assert IntegrityIssue.objects.get().acknowledged_at is not None
+
+    def test_a_new_event_clears_the_acknowledgement(
+        self, acknowledged_event, fake_stripe
+    ):
+        fake_stripe.events = [undelivered("evt_1"), undelivered("evt_2")]
+
+        run()
+
+        issue = IntegrityIssue.objects.get()
+        assert issue.acknowledged_at is None
+        assert issue.occurrences == 2
+
+    def test_an_event_that_drops_out_changes_nothing(
+        self, acknowledged_event, fake_stripe
+    ):
+        fake_stripe.events = [undelivered("evt_1"), undelivered("evt_2")]
+        run()
+        IntegrityIssue.objects.update(acknowledged_at=timezone.now())
+        fake_stripe.events = [undelivered("evt_2")]
+
+        run()
+
+        assert IntegrityIssue.objects.get().acknowledged_at is not None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_runs_starting_at_once_cant_both_start(monkeypatch):
+    if connection.vendor != "postgresql":
+        pytest.skip("needs two connections to one database: the Postgres leg")
+    holding, release = threading.Event(), threading.Event()
+    mark_dead_runs = runner.mark_dead_runs
+
+    def first_holds_the_lock(now):
+        mark_dead_runs(now)
+        if not holding.is_set():
+            holding.set()
+            release.wait(5)
+
+    monkeypatch.setattr(runner, "mark_dead_runs", first_holds_the_lock)
+    outcomes = []
+
+    def start():
+        try:
+            runner.start(
+                IntegrityRun(trigger=IntegrityRun.Trigger.SCHEDULE), timezone.now()
+            )
+            outcomes.append("started")
+        except runner.AlreadyRunning:
+            outcomes.append("refused")
+        finally:
+            connection.close()
+
+    first = threading.Thread(target=start)
+    first.start()
+    assert holding.wait(5)
+    second = threading.Thread(target=start)
+    second.start()
+    second.join(0.5)
+    assert second.is_alive(), "the second run didn't wait for the lock"
+    release.set()
+    first.join(5)
+    second.join(5)
+
+    assert sorted(outcomes) == ["refused", "started"]
+    assert IntegrityRun.objects.count() == 1
 
 
 class TestMemberRecheck:
@@ -418,14 +639,28 @@ class TestEmails:
         assert issue.occurrences == 2
         assert admin_mail(outbox) == []
 
+    def test_a_disabled_endpoint_is_emailed_after_missing_events(
+        self, in_sync, fake_stripe, outbox
+    ):
+        run()
+        fake_stripe.endpoints[0]["enabled_events"] = ["invoice.paid"]
+        run()
+        IntegrityIssue.objects.update(acknowledged_at=timezone.now())
+        outbox.clear()
+        fake_stripe.endpoints[0]["status"] = "disabled"
+
+        run()
+
+        [mail] = admin_mail(outbox)
+        assert "Stripe webhook endpoint is disabled" in mail["HtmlBody"]
+        assert open_checks() == ["webhook_endpoint"]
+
     def test_a_failing_streak_emails_at_its_start_and_end(
         self, in_sync, fake_stripe, outbox
     ):
         run()
         outbox.clear()
-        fake_stripe.errors["Subscription.list"] = stripe.error.AuthenticationError(
-            "bad key"
-        )
+        fake_stripe.errors["Subscription.list"] = stripe.AuthenticationError("bad key")
 
         run()
         run()

@@ -197,10 +197,22 @@ MEMBER_CASES = [
     ),
     pytest.param(
         "paid_but_pending",
-        {"status": "pending", "billing_method": "invoice", "state_locked": True},
+        {
+            "status": "pending",
+            "billing_method": "invoice",
+            "member_state": "noob",
+            "state_locked": True,
+        },
         {"collection_method": "send_invoice"},
         Severity.INFO,
         id="paid-but-pending-while-locked",
+    ),
+    pytest.param(
+        "paid_but_pending",
+        {"status": "pending", "billing_method": "invoice", "state_locked": True},
+        {"collection_method": "send_invoice"},
+        Severity.CRITICAL,
+        id="paid-but-pending-locked-but-active",
     ),
     pytest.param(
         "paid_but_pending",
@@ -468,6 +480,23 @@ class TestWebhookEndpoint:
         assert "customer.subscription.updated" in finding.stripe
         assert "customer.subscription.deleted" in finding.stripe
         assert "invoice.paid" not in finding.stripe
+        assert set(finding.refs) == {
+            "customer.subscription.updated",
+            "customer.subscription.deleted",
+        }
+
+    def test_each_problem_is_an_issue_of_its_own(self):
+        other = dataclasses.replace(ENDPOINT, url="https://old.example.org/hook/")
+        disabled = dataclasses.replace(ENDPOINT, status="disabled")
+        partial = dataclasses.replace(ENDPOINT, enabled_events=("invoice.paid",))
+
+        subjects = {
+            finding.subject
+            for endpoints in ([other], [disabled], [partial])
+            for finding in found(context(endpoints=endpoints), "webhook_endpoint")
+        }
+
+        assert len(subjects) == 3
 
 
 class TestUndeliveredEvents:
@@ -476,21 +505,32 @@ class TestUndeliveredEvents:
             StripeEvent("evt_1", "invoice.paid", LONG_AGO, "cus_anna"),
             StripeEvent("evt_2", "customer.subscription.deleted", LONG_AGO, "cus_erik"),
         ]
+        members = [local(), local(profile_id=2, customer_id="cus_erik")]
 
-        [finding] = found(context(events=events), "undelivered_events")
+        [finding] = found(context(members, events=events), "undelivered_events")
 
         assert finding.message == "2 billing event(s) not delivered"
         assert [event["id"] for event in finding.extra["events"]] == ["evt_1", "evt_2"]
+        assert finding.refs == ("evt_1", "evt_2")
 
     @pytest.mark.parametrize(
         "event",
         [
             pytest.param(
-                StripeEvent("evt_1", "invoice.paid", RECENTLY, None), id="recent"
+                StripeEvent("evt_1", "invoice.paid", RECENTLY, "cus_anna"),
+                id="recent",
             ),
             pytest.param(
-                StripeEvent("evt_1", "charge.refunded", LONG_AGO, None),
+                StripeEvent("evt_1", "charge.refunded", LONG_AGO, "cus_anna"),
                 id="not-billing",
+            ),
+            pytest.param(
+                StripeEvent("evt_1", "invoice.paid", LONG_AGO, "cus_webshop"),
+                id="not-a-member",
+            ),
+            pytest.param(
+                StripeEvent("evt_1", "invoice.paid", LONG_AGO, None),
+                id="no-customer",
             ),
         ],
     )

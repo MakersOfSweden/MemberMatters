@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import stripe
 from constance import config
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 from sentry_sdk import capture_exception
@@ -20,11 +21,17 @@ from api_admin_tools.models import PaymentPlan
 from . import emails
 from .checks import defer_unsettled, run_checks
 from .data import SUBSCRIPTIONS, CheckContext, PlanInfo
-from .models import IntegrityRun
-from .snapshot import HANDLED_EVENTS, build_snapshot
+from .models import IntegrityLock, IntegrityRun, Severity
+from .snapshot import (
+    HANDLED_EVENTS,
+    build_snapshot,
+    describe_error,
+    is_missing,
+    parse_subscription,
+)
 from .sources import SOURCES
-from .store import full_runs, open_issues, record_results
-from .stripe_reader import StripeReader
+from .store import open_issues, record_results
+from .stripe_reader import StripeBudgetExceeded, StripeReader
 
 logger = logging.getLogger("integrity")
 
@@ -37,7 +44,7 @@ RUN_TIMEOUT = timedelta(hours=2)
 
 
 class AlreadyRunning(Exception):
-    """Another full run is in progress."""
+    """Another run is in progress."""
 
 
 def is_enabled():
@@ -79,6 +86,110 @@ def mark_dead_runs(now):
     )
 
 
+def is_running():
+    return IntegrityRun.objects.filter(status=IntegrityRun.Status.RUNNING).exists()
+
+
+def start(run, now):
+    """Save `run` as running, or raise AlreadyRunning if another run is.
+
+    One run at a time, member re-checks included: two runs recording the
+    same issue at once would both try to create it.
+    """
+    IntegrityLock.objects.get_or_create(pk=1)
+    with transaction.atomic():
+        # Taken before anything is read, so a run starting at the same moment
+        # waits here until this one is saved, and then sees it.
+        IntegrityLock.objects.filter(pk=1).update(taken_at=now)
+        mark_dead_runs(now)
+        if is_running():
+            raise AlreadyRunning()
+        run.save()
+
+
+def confirm_criticals(ctx, results, source, reader):
+    """Read both sides again for each critical finding before it's recorded.
+
+    The members are read after Stripe, so a webhook that lands mid-run shows
+    on both sides. A change made after Stripe was read shows on the member's
+    side only, though: a member who cancels mid-run looks like "cancelling
+    here, renews in Stripe". A critical finding is emailed about at once, so
+    the subscriptions it concerns are fetched again and its member reloaded.
+    If anything changed, or couldn't be fetched, the member and subscriptions
+    are deferred to the next run: their findings are dropped and their issues
+    left as they are.
+
+    Returns why some findings couldn't be confirmed, if any couldn't.
+    """
+    critical = [
+        finding
+        for findings in results.findings.values()
+        for finding in findings
+        if finding.severity == Severity.CRITICAL
+    ]
+    seen = {local.profile_id: local for local in ctx.local}
+    profile_ids = sorted({f.profile_id for f in critical if f.profile_id is not None})
+    reloaded = {}
+    if profile_ids:
+        reloaded = {local.profile_id: local for local in source.load(profile_ids)}
+
+    fetched = {}
+    errors = []
+
+    def unchanged_in_stripe(subscription_id):
+        if subscription_id not in fetched:
+            try:
+                data = reader.call(
+                    stripe.Subscription.retrieve,
+                    subscription_id,
+                    expand=["latest_invoice"],
+                )
+                fetched[subscription_id] = parse_subscription(data)
+            except (StripeBudgetExceeded, stripe.StripeError) as error:
+                if is_missing(error):
+                    fetched[subscription_id] = None
+                else:
+                    errors.append(
+                        f"couldn't confirm {subscription_id}: {describe_error(error)}"
+                    )
+                    fetched[subscription_id] = error
+        fresh = fetched[subscription_id]
+        if isinstance(fresh, Exception):
+            return False
+        return fresh == ctx.snapshot.subscriptions.get(subscription_id)
+
+    deferred_profiles = set()
+    deferred_refs = set()
+    for finding in critical:
+        subscription_ids = set()
+        if finding.stripe_ref.startswith("sub_"):
+            subscription_ids.add(finding.stripe_ref)
+        member = seen.get(finding.profile_id)
+        if member is not None and member.subscription_id:
+            subscription_ids.add(member.subscription_id)
+
+        confirmed = all(unchanged_in_stripe(ref) for ref in sorted(subscription_ids))
+        if member is not None and reloaded.get(member.profile_id) != member:
+            confirmed = False
+        if confirmed:
+            continue
+        if member is not None:
+            deferred_profiles.add(member.profile_id)
+        deferred_refs |= subscription_ids
+
+    if deferred_profiles or deferred_refs:
+        ctx.deferred_profiles |= deferred_profiles
+        ctx.deferred_refs |= deferred_refs
+        for key, findings in results.findings.items():
+            results.findings[key] = [
+                finding
+                for finding in findings
+                if finding.profile_id not in deferred_profiles
+                and finding.stripe_ref not in deferred_refs
+            ]
+    return errors
+
+
 @dataclasses.dataclass
 class RunOutcome:
     run: IntegrityRun
@@ -103,21 +214,11 @@ def run(
     `dry_run` writes nothing and sends nothing.
     """
     now = timezone.now()
-    member_scope = profile is not None
-
-    if not dry_run:
-        mark_dead_runs(now)
-        if (
-            not member_scope
-            and full_runs().filter(status=IntegrityRun.Status.RUNNING).exists()
-        ):
-            raise AlreadyRunning()
-
     run = IntegrityRun(
         trigger=trigger, triggered_by=user, profile=profile, started_at=now
     )
     if not dry_run:
-        run.save()
+        start(run, now)
 
     outcome = RunOutcome(run=run)
     try:
@@ -194,6 +295,10 @@ def _execute(outcome, now, profile, dry_run, reader, sources):
             include_account=index == 0,
             on_error=capture_exception,
         )
+        if not member_scope:
+            for reason in confirm_criticals(ctx, results, source, reader):
+                incomplete = True
+                skipped.append({"check": "", "source": source.name, "reason": reason})
         outcome.checked.append((source.name, ctx, results))
         run.members_checked = max(run.members_checked, len(local))
 
@@ -215,6 +320,8 @@ def _execute(outcome, now, profile, dry_run, reader, sources):
             run.new_issues += len(recorded.new)
             run.resolved_issues += len(recorded.resolved)
 
+    # Again, now that the confirmations are counted too.
+    run.stripe_requests = reader.requests
     run.skipped_checks = skipped
     if not dry_run:
         issues = open_issues()
