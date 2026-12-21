@@ -15,7 +15,8 @@ tier, or moves to another payment provider gets a new `Subscription` row. A new
 price within the same tier, or a switch between card and invoice with the same
 provider, changes the row instead (D17). The old row keeps its state and, from
 phase 1b, its payments. `cancelled` is final: a cancelled subscription never
-becomes live again.
+becomes live again. Rows are never deleted, and neither is a member who has any:
+the Django admin refuses to delete them.
 
 Reason: MemberMatters' own clock, households and two tiers all read a member's past
 subscriptions, so a row is never overwritten with a later one.

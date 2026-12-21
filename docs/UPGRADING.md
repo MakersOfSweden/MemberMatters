@@ -98,7 +98,7 @@ A member whose billing fields don't agree, such as a plan or status without a St
 - The membership page doesn't let them sign up, cancel or resume, and asks them to contact you instead. Before, resuming or signing up could quietly start another Stripe subscription, and cancelling failed with an error.
 - "Make Member" and "Cancel membership" on the member's admin page still work, and their dialogs warn that the billing fields stay inconsistent until they're corrected in the Django admin.
 
-A plan or tier that members are on, or have been on, can no longer be deleted, because their subscription history refers to it. The admin page says so; hide the plan or tier from new signups instead.
+A plan or tier that members are on, or have been on, can no longer be deleted, because their subscription history refers to it. The admin page says so; hide the plan or tier from new signups instead. For the same reason, the Django admin no longer deletes a member who has had a subscription: it says you have no permission to delete their subscriptions.
 
 Going back to the previous version needs your backup restored, as [Going back](#going-back-to-the-previous-version) describes. The previous version doesn't know about the subscription table: on the upgraded database it can't delete a member, or a plan or tier that members have been on, and it writes only the profile fields.
 

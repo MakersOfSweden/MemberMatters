@@ -1,5 +1,6 @@
-"""The Django admin: subscriptions are shown read-only, and an admin's edit of a
-member's billing columns brings their subscription rows along."""
+"""The Django admin: subscriptions are shown read-only and keep a member who has
+them from being deleted, and an admin's edit of a member's billing columns brings
+their subscription rows along."""
 
 from types import SimpleNamespace
 
@@ -46,6 +47,26 @@ def test_a_subscription_cannot_be_changed(client, superuser, member):
 
     subscription.refresh_from_db()
     assert subscription.state == Subscription.State.ACTIVE
+
+
+@pytest.mark.parametrize(
+    "url_name, key",
+    [
+        ("admin:profile_user_delete", lambda member: member.user.pk),
+        ("admin:profile_profile_delete", lambda member: member.pk),
+    ],
+)
+def test_a_member_with_subscriptions_is_never_deleted(
+    client, superuser, member, url_name, key
+):
+    """Deleting the member would delete their subscription history (D1)."""
+    url = reverse(url_name, args=[key(member)])
+
+    response = client.post(url, {"post": "yes"})
+
+    assert response.status_code == 403
+    assert Profile.objects.filter(pk=member.pk).exists()
+    assert member.subscriptions.exists()
 
 
 def test_the_profile_page_lists_the_subscriptions(client, superuser, member):
