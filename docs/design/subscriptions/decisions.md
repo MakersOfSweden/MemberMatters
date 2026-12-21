@@ -9,10 +9,13 @@ it. The git history dates each one.
 
 ## The model
 
-**D1. One row per subscription, kept as history.** A member who comes back, or who
-moves to another payment method, gets a new `Subscription` row. The old row keeps
-its state and, from phase 1b, its payments. `cancelled` is final: a cancelled
-subscription never becomes live again.
+**D1. One row per subscription, kept as history.** A subscription is one payer
+paying for one tier, from start to end. A member who comes back, moves to another
+tier, or moves to another payment provider gets a new `Subscription` row. A new
+price within the same tier, or a switch between card and invoice with the same
+provider, changes the row instead (D17). The old row keeps its state and, from
+phase 1b, its payments. `cancelled` is final: a cancelled subscription never
+becomes live again.
 
 Reason: MemberMatters' own clock, households and two tiers all read a member's past
 subscriptions, so a row is never overwritten with a later one.
@@ -22,6 +25,26 @@ Which subscription gives a member access is a separate pointer, added with
 households. The pointer is a unique nullable one-to-one column: MySQL, which
 MemberMatters supports, ignores partial unique indexes, and a unique column keeps
 one current subscription per member on every supported database.
+
+**D17. A subscription is for a tier; its plan is the price it bills now.** Each
+part owns one thing:
+
+| Part | Owns | Changes |
+| --- | --- | --- |
+| Tier (`MemberTier`, a Stripe product) | What a subscription is for: today, a membership. | A subscription's tier never changes. |
+| Plan (`PaymentPlan`, a Stripe price) | What is paid and how often: amount, currency and interval. | Fixed once a subscription has used it: a new price is a new plan. Lands with changing a price, after phase 4; until then an admin can still edit a plan's cost. |
+| Subscription | Who pays, for which tier, at which plan now, its state and its dates. | Its plan can change to another plan of the same tier. |
+| Payment | One invoice: its amount, and the plan it was paid under. | Final once paid or void. From phase 1b. |
+
+The tier is the current plan's tier, so the rule needs no column of its own. While
+the Profile columns are read, adoption follows it: a plan of the same tier updates
+the current subscription in place, and a plan of another tier ends it and starts a
+new one with the same Stripe subscription. Lands in phase 1a, with D4.
+
+Reason: Stripe prices can't be changed, only replaced, and a member whose price
+changes is still on the same subscription. The tier keeps the subscription's
+identity; the plan on each payment keeps the history of what was paid at which
+price. When subscriptions cover more than membership, the tier becomes a product.
 
 ## Coexistence with the Profile columns
 

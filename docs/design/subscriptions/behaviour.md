@@ -14,7 +14,9 @@ Each rule is either **implemented**, and the code and tests match it, or
 | Word | Meaning |
 | --- | --- |
 | Member | A `Profile`. |
-| Subscription | One `Subscription` row: one member paying for one plan, from start to end. A row is never reused: a member who comes back gets a new one (D1). |
+| Subscription | One `Subscription` row: one payer paying for one tier, from start to end. A row is never reused: a member who comes back gets a new one (D1). |
+| Tier | `MemberTier`, a Stripe product: what a subscription is for. A subscription's tier never changes (D17). |
+| Plan | `PaymentPlan`, a Stripe price: what is paid and how often. A subscription's plan is the price it bills now, and can change to another plan of the same tier (D17). |
 | Payer | The member a subscription bills. `Profile.current_subscription` is the subscription this member pays for, not the one that gives them access (D2). |
 | Current subscription | The subscription `Profile.current_subscription` points at. A member has at most one. |
 | Live | `active` or `cancelling`. |
@@ -86,6 +88,10 @@ Rules about the table:
 - **Columns that differ from a cancelled current subscription start a new one**
   (D4, D9), such as a status set back to `active` in the Django admin, or by older
   code after a rollback. The cancelled row keeps its plan and status. *Implemented.*
+- **A subscription keeps its tier** (D17). Columns naming another plan of the same
+  tier update the current subscription in place. Columns naming a plan of another
+  tier end it and start a new one with the same Stripe subscription.
+  *Decided, phase 1a.*
 - **Resuming is possible only while `cancelling`** (D10). After a subscription has
   ended, the member signs up again. *Implemented.*
 - **A member may resume a cancellation made by an admin** (D11). An admin who wants

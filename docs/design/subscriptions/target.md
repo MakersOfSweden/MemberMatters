@@ -1,7 +1,7 @@
 # Subscriptions: target
 
 Where subscriptions are heading, and the phases that lead there: MemberMatters' own clock,
-households and two tiers. This file describes a direction; its details settle as
+households, two tiers and changing a price. This file describes a direction; its details settle as
 each phase is designed. A part that is decided is recorded in
 [decisions](decisions.md) and, once it applies, in [behaviour](behaviour.md).
 
@@ -23,7 +23,7 @@ Where each logic change lands (D6):
 | Phase 1a | The transition table, deciding by state (D7, D8). An event that would make a cancelled current subscription live starts a new one (D9). Resuming only while `cancelling` (D10). An admin's Make Member and Cancel membership work whatever the columns say, with a warning (D16). |
 | Phase 1b | Webhooks act on the subscription the event names, found by its Stripe ID. The status written to the Profile is derived from subscriptions and payments. |
 | Before phase 2 | "Become a member again" (D13). |
-| After phase 4 | MemberMatters' own clock, households and two tiers. |
+| After phase 4 | MemberMatters' own clock, households, two tiers and changing a price. |
 
 ## MemberMatters' own clock
 
@@ -65,6 +65,18 @@ Where each logic change lands (D6):
   `membership_lapsed`. When membership is lost, the access subscription moves to
   `cancelling` with `membership_lapsed`.
 
+## Changing a price
+
+- A plan is fixed once a subscription has used it (D17). Changing a price creates a
+  new plan, with a new Stripe price, that names the plan it replaces. The chain of
+  replaced plans is the history of one price, such as a tier's monthly price.
+- Editing a plan's cost in place goes. Today it changes the cost MemberMatters
+  shows, while Stripe keeps charging the old price.
+- Members on the replaced plan move to the new one, for example at their next
+  renewal, without a new subscription: the tier stays the same (D17). Their
+  payments keep the plan each was paid under.
+- It needs MemberMatters to be the writer for Stripe subscriptions, from phase 4.
+
 ## Constraints on earlier phases
 
 These parts of the target shape what earlier phases build:
@@ -77,3 +89,6 @@ These parts of the target shape what earlier phases build:
   so the table is built to take a second key.
 - "A member has at most one live subscription" becomes "at most one per kind" with
   two tiers, and the billing check changes with it.
+- A subscription is for a tier, and its plan can change within it (D17). Two tiers
+  read the kind from that tier, and when subscriptions cover more than membership
+  the tier becomes a product.
