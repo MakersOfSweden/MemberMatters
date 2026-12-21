@@ -48,9 +48,20 @@
   alike. Behaviour changes only for inconsistent billing columns: a plan can be
   resumed only while it is cancelling, a member's command that needs the Stripe
   subscription is refused when the columns lack its ID (an admin's cancel then
-  deactivates the member, as before), and a payment or cancel
-  for a subscription the columns say has ended starts a new row instead of
-  reopening the old one. The design is in `docs/design/subscriptions/`.
+  deactivates the member, as before), and a payment or cancel for a
+  subscription the columns say has ended starts a new row instead of reopening
+  the old one. The design is in `docs/design/subscriptions/`.
+- The member's plan page says up front when sign up, cancel or resume would be
+  refused for inconsistent billing columns, and asks them to contact the
+  organisers. A member made a member by hand no longer sees a Resume button
+  that can't work.
+- An admin's "Make Member" and "Cancel membership" work whatever the billing
+  columns say, and their dialogs warn when the result leaves the columns
+  inconsistent. The warnings go once MemberMatters' own clock adds manual
+  subscriptions.
+- A plan or tier that members are on, or have been on, can't be deleted: the
+  admin page explains why and suggests hiding it instead of failing with
+  "Request failed".
 
 ## Membership signup & lifecycle rework
 

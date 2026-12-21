@@ -154,6 +154,7 @@ Decided rules the current code does not follow yet.
 | Rule | Current code | Lands in |
 | --- | --- | --- |
 | D13: "Become a member again" | Shows the plan picker without that wording | Before phase 2 |
+| D1: a cancelled subscription never becomes live again | Setting `subscription_status` from `inactive` to `active` in the Django admin, or older code after a rollback, makes the cancelled current subscription live again instead of starting a new one | With MemberMatters' own clock |
 
 ## Out of scope
 

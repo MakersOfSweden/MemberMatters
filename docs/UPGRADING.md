@@ -79,7 +79,14 @@ If the new version doesn't work for you, go back to the image you kept in step 3
 
 ### Subscriptions get a table of their own
 
-Each member's subscriptions are now recorded in a table of their own, beside the billing fields on the member's profile, which work as before. A migration fills the table from those fields when the new version first starts. Nothing changes for members or in Stripe.
+Each member's subscriptions are now recorded in a table of their own, beside the billing fields on the member's profile, which work as before. A migration fills the table from those fields when the new version first starts. Nothing changes in Stripe, or for members whose billing fields agree with each other.
+
+A member whose billing fields don't agree, such as a plan or status without a Stripe subscription, or an inactive status that still names one, is treated differently. The [billing integrity check](/docs/POST_INSTALL_STEPS.md#billing-integrity-check) reports each such member.
+
+- The membership page doesn't let them sign up, cancel or resume, and asks them to contact you instead. Before, resuming or signing up could quietly start another Stripe subscription, and cancelling failed with an error.
+- "Make Member" and "Cancel membership" on the member's admin page still work, and their dialogs warn that the billing fields stay inconsistent until they're corrected in the Django admin.
+
+A plan or tier that members are on, or have been on, can no longer be deleted, because their subscription history refers to it. The admin page says so; hide the plan or tier from new signups instead.
 
 If you go back to the previous version without restoring your backup, it keeps writing only the profile fields. After you move to the new version again, bring the table up to date once:
 
