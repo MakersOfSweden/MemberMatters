@@ -121,7 +121,7 @@ class ProfileAdmin(admin.ModelAdmin):
         # The billing check sends admins here to correct the billing columns.
         # That edit bypasses the subscription writer, so bring the member's
         # subscription rows in line with what was entered.
-        if set(form.changed_data) & set(records.MIRRORED_FIELDS):
+        if set(form.changed_data) & set(records.ADOPTED_FIELDS):
             locked = Profile.objects.select_for_update().get(pk=obj.pk)
             records.adopt_profile_columns(locked)
 

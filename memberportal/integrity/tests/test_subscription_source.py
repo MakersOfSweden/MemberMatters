@@ -59,6 +59,20 @@ class TestChecks:
         assert finding.subscription_pk == 7
         assert finding.extra["differs"] == [label]
 
+    def test_a_differing_billing_method_is_a_mirror_mismatch(self):
+        columns = dataclasses.replace(local(), billing_method="invoice")
+
+        [finding] = table_findings(table_local(mirror=columns))["mirror_mismatch"]
+
+        assert finding.extra["differs"] == ["billing method"]
+        assert "pays by invoice" in finding.mm
+
+    def test_a_cancelled_row_keeps_its_billing_method(self):
+        columns = dataclasses.replace(local(), billing_method="invoice")
+        row = table_local(subscription_state="cancelled", mirror=columns)
+
+        assert "mirror_mismatch" not in table_findings(row)
+
     def test_columns_without_a_row_are_a_mirror_mismatch(self):
         row_missing = table_local(
             subscription_id=None,

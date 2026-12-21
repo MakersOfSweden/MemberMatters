@@ -369,6 +369,26 @@ class TestAdoption:
 
         assert Profile.objects.get(pk=member.pk).current_subscription.started_at is None
 
+    def test_a_live_row_takes_the_members_billing_method(self):
+        member = subscribed()
+        records.adopt_profile_columns(locked(member))
+        Profile.objects.filter(pk=member.pk).update(billing_method="invoice")
+
+        assert records.adopt_profile_columns(locked(member))
+
+        current = member.subscriptions.get()
+        assert (current.billing_method, current.version) == ("invoice", 2)
+        assert not records.adopt_profile_columns(locked(member))
+
+    def test_a_cancelled_row_keeps_its_billing_method(self):
+        member = subscribed(status="inactive")
+        records.adopt_profile_columns(locked(member))
+        Profile.objects.filter(pk=member.pk).update(billing_method="invoice")
+
+        assert not records.adopt_profile_columns(locked(member))
+
+        assert member.subscriptions.get().billing_method == "card"
+
     def test_emptied_columns_close_the_row(self):
         member = subscribed()
         records.adopt_profile_columns(locked(member))

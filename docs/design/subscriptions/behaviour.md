@@ -158,6 +158,7 @@ Each rule names the billing check finding that reports a break of it.
 | A `cancelled` subscription never becomes live again (D1). | None |
 | A subscription never changes its payer or its Stripe ID. | None; only the writer changes rows |
 | Only `subscriptions/records.py` writes subscriptions and the three Profile columns. An edit of the columns in the Django admin is brought into the rows. | None |
+| A live subscription has the member's billing method; a cancelled one keeps the method it ended with. An edit in the Django admin is brought into the current row. | `mirror_mismatch` (critical) |
 
 ## Known differences
 

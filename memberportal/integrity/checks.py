@@ -806,7 +806,7 @@ MIRRORED = (
 def _billing_text(local):
     return (
         f"{_status_text(local)}, subscription {local.subscription_id or '(none)'}, "
-        f"price {local.price_id or '(none)'}"
+        f"price {local.price_id or '(none)'}, pays by {local.billing_method}"
     )
 
 
@@ -815,9 +815,14 @@ def mirror_mismatch(ctx):
         mirror = local.mirror
         if mirror is None:
             continue
+        compared = MIRRORED
+        # A live subscription follows the member's billing method; a cancelled
+        # one keeps the method it ended with.
+        if local.subscription_state not in (None, Subscription.State.CANCELLED):
+            compared += (("billing_method", "billing method"),)
         differing = [
             label
-            for field, label in MIRRORED
+            for field, label in compared
             if getattr(local, field) != getattr(mirror, field)
         ]
         if not differing:

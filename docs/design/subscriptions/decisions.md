@@ -62,7 +62,8 @@ them working unchanged until phase 3 moves them.
 writer brings the member's rows in line with the columns. That takes in members from
 before the table, edits made in the Django admin, and writes by older code after a
 rollback. A cancelled row is never changed to match: columns that differ from it
-start a new row (D1, D9).
+start a new row (D1, D9). A live current subscription also takes the billing
+method on the Profile, which code from before the table writes there.
 
 **D5. While the columns are read, the rows hold nothing the columns cannot
 express.** Before phase 4, a change is allowed only if it is one of these kinds:

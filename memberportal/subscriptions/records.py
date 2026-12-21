@@ -43,6 +43,11 @@ STATE_FOR_STATUS = {
 
 MIRRORED_FIELDS = ("membership_plan", "stripe_subscription_id", "subscription_status")
 
+# The Profile fields adoption reads: the mirrored columns, and the billing
+# method, which code from before the table keeps on Profile and a live
+# subscription follows. Edits to any of them bring the rows into line.
+ADOPTED_FIELDS = (*MIRRORED_FIELDS, "billing_method")
+
 
 def mirror_values(subscription):
     """The mirrored columns, by attribute name, while `subscription` is current."""
@@ -90,6 +95,22 @@ def mirror_matches(profile):
     )
 
 
+def billing_method_matches(profile):
+    """Whether the member's live current subscription, if any, has the billing
+    method on their profile. A cancelled one keeps the method it ended with."""
+    current = profile.current_subscription
+    return (
+        current is None
+        or current.state == Subscription.State.CANCELLED
+        or current.billing_method == profile.billing_method
+    )
+
+
+def needs_adoption(profile):
+    """Whether adopt_profile_columns would change anything."""
+    return not (mirror_matches(profile) and billing_method_matches(profile))
+
+
 def _save(subscription):
     subscription.version += 1
     subscription.save()
@@ -129,7 +150,7 @@ def adopt_profile_columns(profile, now=None):
     never the columns.
     """
     if mirror_matches(profile):
-        return False
+        return _adopt_billing_method(profile)
 
     now = now or timezone.now()
     current = profile.current_subscription
@@ -145,6 +166,7 @@ def adopt_profile_columns(profile, now=None):
         # keeps its tier (D17): columns that differ from either start a new
         # row below, as a payment would (D9).
         current.plan_id = profile.membership_plan_id
+        current.billing_method = profile.billing_method
         _set_status(current, profile.subscription_status)
         if current.state == Subscription.State.CANCELLED:
             current.cancelled_at = current.cancelled_at or now
@@ -185,6 +207,22 @@ def adopt_profile_columns(profile, now=None):
         profile.pk,
         adopted.pk if adopted else None,
         current.pk if current else None,
+    )
+    return True
+
+
+def _adopt_billing_method(profile):
+    """Give a live current subscription the billing method on the profile: the
+    same subscription can move between card and invoice (D17)."""
+    if billing_method_matches(profile):
+        return False
+    current = profile.current_subscription
+    current.billing_method = profile.billing_method
+    _save(current)
+    logger.warning(
+        "Updated the billing method of subscription %s of profile %s.",
+        current.pk,
+        profile.pk,
     )
     return True
 

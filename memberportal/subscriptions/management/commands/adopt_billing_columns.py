@@ -33,7 +33,7 @@ class Command(BaseCommand):
             with transaction.atomic():
                 profile = Profile.objects.select_for_update().get(pk=pk)
                 if dry_run:
-                    changed += not records.mirror_matches(profile)
+                    changed += records.needs_adoption(profile)
                 else:
                     changed += records.adopt_profile_columns(profile)
 

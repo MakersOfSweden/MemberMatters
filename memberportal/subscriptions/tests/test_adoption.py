@@ -115,6 +115,18 @@ class TestCommand:
         current = Profile.objects.get(pk=member.pk).current_subscription
         assert current.legacy_status == "cancelling"
 
+    def test_catches_up_with_an_edited_billing_method(self):
+        member = ProfileFactory(
+            subscription_active=True, stripe_subscription_id="sub_1"
+        )
+        Profile.objects.filter(pk=member.pk).update(billing_method="invoice")
+
+        assert "Would change the subscriptions of 1 of" in self.run("--dry-run")
+        self.run()
+
+        current = Profile.objects.get(pk=member.pk).current_subscription
+        assert current.billing_method == "invoice"
+
     def test_a_dry_run_changes_nothing(self):
         members, _ = members_from_before_the_table()
 
