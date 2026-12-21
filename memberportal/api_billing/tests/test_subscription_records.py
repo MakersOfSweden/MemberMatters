@@ -82,6 +82,7 @@ def test_signing_up_beside_a_leftover_subscription_is_refused(
     response = post(api_client, profile, f"/api/billing/plans/{plan.pk}/signup/")
 
     assert response.status_code == 409
+    assert response.data["message"] == "paymentPlans.billingDetailsMismatch"
     assert current(profile).external_ref == "sub_old"
 
 

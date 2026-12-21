@@ -491,8 +491,17 @@ class PaymentPlanSignup(StripeAPIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            # The member's billing columns name a subscription, or don't agree
+            # with each other: the plan page shows the same message in place
+            # of the plan picker.
             if transitions.decide(locked_profile, Event.SIGN_UP) is not Outcome.START:
-                return Response({"success": False}, status=status.HTTP_409_CONFLICT)
+                return Response(
+                    {
+                        "success": False,
+                        "message": "paymentPlans.billingDetailsMismatch",
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
 
             new_subscription, error_response = self.create_subscription(
                 request, new_plan, billing_method
