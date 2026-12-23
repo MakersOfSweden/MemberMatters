@@ -149,7 +149,7 @@ Some things to know before you turn this on:
   * "CANVAS_API_TOKEN" - the API token for the Canvas LMS integration.
 
 ### Email Delivery
-MemberMatters sends email through [Postmark](#postmark) by default, or through any SMTP server, such as your email provider's.
+MemberMatters sends email through [Postmark](#postmark) by default, or through any SMTP server, such as your email provider's. The settings page shows only the settings of the service you choose.
 * "EMAIL_SERVICE" - "Postmark" (the default) or "SMTP".
 * "POSTMARK_API_KEY" - the "Server API token" from your [Postmark](#postmark) account. NOTE: required for basic MemberMatters functionality when sending through Postmark.
 * "SMTP_HOST" and "SMTP_PORT" - the SMTP server and port, usually 587 with TLS or 465 with SSL. With no server set, email is not sent, as with no Postmark key.

@@ -1,3 +1,4 @@
+import json
 from collections import OrderedDict
 
 # Languages member emails can be written in. The codes match the frontend's
@@ -8,14 +9,48 @@ EMAIL_LANGUAGES = (("en-AU", "English"), ("sv-SE", "Svenska"))
 # services.emails.CONNECTIONS.
 EMAIL_SERVICES = (("postmark", "Postmark"), ("smtp", "SMTP"))
 
+# The settings each service uses. The settings page shows only those of the
+# service chosen in EMAIL_SERVICE.
+EMAIL_SERVICE_FIELDS = {
+    "postmark": ("POSTMARK_API_KEY",),
+    "smtp": (
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_USERNAME",
+        "SMTP_PASSWORD",
+        "SMTP_USE_TLS",
+        "SMTP_USE_SSL",
+    ),
+}
+
 CONSTANCE_ADDITIONAL_FIELDS = {
+    # Masked on screen. The value is still sent back unchanged when the page is
+    # saved, rather than blanked, and the browser is told not to fill in the
+    # admin's own login password.
+    "password": [
+        "django.forms.fields.CharField",
+        {
+            "widget": "django.forms.PasswordInput",
+            "widget_kwargs": {
+                "render_value": True,
+                "attrs": {"autocomplete": "new-password"},
+            },
+            "required": False,
+        },
+    ],
     "email_language": [
         "django.forms.fields.ChoiceField",
         {"widget": "django.forms.Select", "choices": EMAIL_LANGUAGES},
     ],
     "email_service": [
         "django.forms.fields.ChoiceField",
-        {"widget": "django.forms.Select", "choices": EMAIL_SERVICES},
+        {
+            "widget": "api_admin_tools.widgets.EmailServiceSelect",
+            "widget_kwargs": {
+                "attrs": {"data-email-service-fields": json.dumps(EMAIL_SERVICE_FIELDS)}
+            },
+            "choices": EMAIL_SERVICES,
+        },
     ],
 }
 
@@ -345,7 +380,7 @@ CONSTANCE_CONFIG = {
     "EMAIL_SERVICE": (
         "postmark",
         "The service that sends the portal's email: Postmark, or an SMTP "
-        "server of your own. Only the chosen service's settings below are used.",
+        "server of your own. Only the chosen service's settings are shown.",
         "email_service",
     ),
     "POSTMARK_API_KEY": (
@@ -368,6 +403,7 @@ CONSTANCE_CONFIG = {
     "SMTP_PASSWORD": (
         "",
         "Password for SMTP authentication.",
+        "password",
     ),
     "SMTP_USE_TLS": (
         True,
