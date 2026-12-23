@@ -99,8 +99,11 @@ def outbox(monkeypatch):
 
     Note that this is NOT redundant with the network guard: POSTMARK_API_KEY
     defaults to the placeholder "PLEASE_CHANGE_ME", which is truthy, so
-    send_single_email() takes the Postmark branch on a default install rather
-    than the "not configured" branch.
+    send_single_email() sends through Postmark on a default install rather
+    than taking the "not configured" branch.
+
+    Patched at the Postmark client inside the email backend, so building the
+    message and choosing the backend stay real.
 
     Returns the list of send() kwargs, in send order — Subject, To, HtmlBody,
     From, ReplyTo.
@@ -116,7 +119,9 @@ def outbox(monkeypatch):
         def __init__(self, *args, **kwargs):
             self.emails = _RecordingEmails()
 
-    monkeypatch.setattr("services.emails.PostmarkClient", _RecordingPostmarkClient)
+    monkeypatch.setattr(
+        "services.email_backends.PostmarkClient", _RecordingPostmarkClient
+    )
     return sent
 
 

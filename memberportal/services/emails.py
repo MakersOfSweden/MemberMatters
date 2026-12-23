@@ -1,8 +1,9 @@
+from django.core.mail import EmailMessage, get_connection
 from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.html import escape
 from constance import config
-from postmarker.core import PostmarkClient, ClientError
+from services.email_backends import InactiveRecipient
 from services.email_i18n import ADMIN_EMAIL_LANGUAGE
 import logging
 import json
@@ -36,41 +37,7 @@ def send_single_email(
             template_to_use, {"email": template_vars, "config": config}
         )
 
-    if config.POSTMARK_API_KEY:
-        postmark = PostmarkClient(server_token=config.POSTMARK_API_KEY)
-        try:
-            postmark.emails.send(
-                From=config.EMAIL_DEFAULT_FROM,
-                To=to_email,
-                Subject=subject,
-                HtmlBody=email_string,
-                ReplyTo=reply_to or config.EMAIL_DEFAULT_FROM,
-            )
-        except ClientError as e:
-            code = e.error_code
-
-            if code == 406:
-                if user:
-                    logger.warning(
-                        f"Email NOT sent because recipient is INACTIVE in postmark"
-                    )
-                    user.log_event(
-                        "Email NOT sent because recipient is INACTIVE in postmark: ",
-                        "email",
-                        "Email content: " + json.dumps(template_vars),
-                    )
-            else:
-                logger.error("Error sending email: " + str(e))
-                raise e
-
-        if user:
-            logger.info("Email sent to " + to_email + " with subject: " + subject)
-            user.log_event(
-                "Sent email with subject: " + subject,
-                "email",
-                "Email content: " + json.dumps(template_vars),
-            )
-    else:
+    if not config.POSTMARK_API_KEY:
         logger.warning("No postmark API key set, not sending email")
         if user:
             user.log_event(
@@ -78,6 +45,42 @@ def send_single_email(
                 "email",
                 "Email content: " + json.dumps(template_vars),
             )
+        return True
+
+    message = EmailMessage(
+        subject=subject,
+        body=email_string,
+        from_email=config.EMAIL_DEFAULT_FROM,
+        to=[to_email],
+        reply_to=[reply_to or config.EMAIL_DEFAULT_FROM],
+    )
+    message.content_subtype = "html"
+    try:
+        message.connection = get_connection(
+            "services.email_backends.PostmarkEmailBackend",
+            server_token=config.POSTMARK_API_KEY,
+        )
+        message.send()
+    except InactiveRecipient:
+        if user:
+            logger.warning("Email NOT sent because recipient is INACTIVE in postmark")
+            user.log_event(
+                "Email NOT sent because recipient is INACTIVE in postmark: ",
+                "email",
+                "Email content: " + json.dumps(template_vars),
+            )
+        return True
+    except Exception as e:
+        logger.error("Error sending email: " + str(e))
+        raise
+
+    if user:
+        logger.info("Email sent to " + to_email + " with subject: " + subject)
+        user.log_event(
+            "Sent email with subject: " + subject,
+            "email",
+            "Email content: " + json.dumps(template_vars),
+        )
     return True
 
 
