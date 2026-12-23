@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 from postmarker.core import ClientError
 
-from services import emails
+from services import email_backends, emails
 from services.email_i18n import ENGLISH
 from services.emails import send_email_to_admin, send_single_email
 
@@ -40,7 +40,7 @@ def postmark_raises(monkeypatch):
             def __init__(self, *args, **kwargs):
                 self.emails = _RaisingEmails()
 
-        monkeypatch.setattr(emails, "PostmarkClient", _RaisingClient)
+        monkeypatch.setattr(email_backends, "PostmarkClient", _RaisingClient)
 
     return install
 
@@ -117,6 +117,16 @@ def test_postmark_inactive_recipient_is_not_an_error(member, postmark_raises):
     assert (
         "Email NOT sent because recipient is INACTIVE in postmark: "
         in event_descriptions(member.user)
+    )
+
+
+def test_postmark_inactive_recipient_is_not_logged_as_sent(member, postmark_raises):
+    postmark_raises(406)
+
+    send(user=member.user)
+
+    assert not any(
+        event.startswith("Sent email") for event in event_descriptions(member.user)
     )
 
 
