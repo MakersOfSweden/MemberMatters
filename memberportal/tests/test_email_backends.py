@@ -21,6 +21,7 @@ class FakePostmark:
 
     def __init__(self):
         self.tokens = []
+        self.timeouts = []
         self.sent = []
         self.errors = []
         fake = self
@@ -33,8 +34,9 @@ class FakePostmark:
                 fake.sent.append(payload)
 
         class _Client:
-            def __init__(self, server_token=None):
+            def __init__(self, server_token=None, timeout=None):
                 fake.tokens.append(server_token)
+                fake.timeouts.append(timeout)
                 self.emails = _Emails()
 
         self.client_class = _Client
@@ -149,3 +151,11 @@ def test_postmark_refuses_what_it_would_otherwise_drop(postmark, extra):
         )
 
     assert postmark.sent == []
+
+
+def test_postmark_gives_up_after_the_timeout_it_is_given(postmark):
+    PostmarkEmailBackend(server_token="token", timeout=7).send_messages(
+        [html_message()]
+    )
+
+    assert postmark.timeouts == [7]
