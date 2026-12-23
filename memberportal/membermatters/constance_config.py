@@ -4,10 +4,18 @@ from collections import OrderedDict
 # locales. Each one other than English needs a catalog under memberportal/locale/.
 EMAIL_LANGUAGES = (("en-AU", "English"), ("sv-SE", "Svenska"))
 
+# The services email can be sent through. Each has a backend in
+# services.emails.CONNECTIONS.
+EMAIL_SERVICES = (("postmark", "Postmark"), ("smtp", "SMTP"))
+
 CONSTANCE_ADDITIONAL_FIELDS = {
     "email_language": [
         "django.forms.fields.ChoiceField",
         {"widget": "django.forms.Select", "choices": EMAIL_LANGUAGES},
+    ],
+    "email_service": [
+        "django.forms.fields.ChoiceField",
+        {"widget": "django.forms.Select", "choices": EMAIL_SERVICES},
     ],
 }
 
@@ -333,9 +341,43 @@ CONSTANCE_CONFIG = {
         "https://8ba460796a9a40d4ac2584e0e8dca59a@sentry.serv02.binarydigital.com.au/4",
         "Enter a Sentry DSN to enable sentry logging of backend errors.",
     ),
+    # Email delivery
+    "EMAIL_SERVICE": (
+        "postmark",
+        "The service that sends the portal's email: Postmark, or an SMTP "
+        "server of your own. Only the chosen service's settings below are used.",
+        "email_service",
+    ),
     "POSTMARK_API_KEY": (
         "PLEASE_CHANGE_ME",
         "The API key used to send email with Postmark.",
+    ),
+    "SMTP_HOST": (
+        "smtp.example.com",
+        "SMTP server hostname for sending emails.",
+    ),
+    "SMTP_PORT": (
+        587,
+        "SMTP server port (usually 587 for TLS or 465 for SSL).",
+    ),
+    "SMTP_USERNAME": (
+        "",
+        "Username for SMTP authentication. Leave blank if the server does not "
+        "require authentication.",
+    ),
+    "SMTP_PASSWORD": (
+        "",
+        "Password for SMTP authentication.",
+    ),
+    "SMTP_USE_TLS": (
+        True,
+        "Use TLS (STARTTLS) for the SMTP connection, usually on port 587. "
+        "Not used when SSL is enabled.",
+    ),
+    "SMTP_USE_SSL": (
+        False,
+        "Use implicit SSL for the SMTP connection, usually on port 465. When "
+        "enabled, the TLS setting is not used.",
     ),
     # Induction
     "MOODLE_INDUCTION_ENABLED": (
@@ -627,7 +669,19 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "CANVAS_INDUCTION_COURSE_ID",
             ),
         ),
-        ("Postmark (EMAIL) Integration", ("POSTMARK_API_KEY",)),
+        (
+            "Email Delivery",
+            (
+                "EMAIL_SERVICE",
+                "POSTMARK_API_KEY",
+                "SMTP_HOST",
+                "SMTP_PORT",
+                "SMTP_USERNAME",
+                "SMTP_PASSWORD",
+                "SMTP_USE_TLS",
+                "SMTP_USE_SSL",
+            ),
+        ),
         (
             "Twilio (SMS) Integration",
             (
