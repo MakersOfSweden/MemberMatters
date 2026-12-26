@@ -289,7 +289,11 @@ def _execute(outcome, now, profile, dry_run, reader, sources):
         )
         defer_unsettled(ctx)
         results = run_checks(
-            ctx, source.name, include_account=index == 0, on_error=capture_exception
+            ctx,
+            source.name,
+            checks=source.checks,
+            include_account=index == 0,
+            on_error=capture_exception,
         )
         if not member_scope:
             for reason in confirm_criticals(ctx, results, source, reader):

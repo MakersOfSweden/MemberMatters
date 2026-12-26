@@ -36,6 +36,40 @@
   without Celery can run `manage.py check_stripe_drift` from cron, and
   Prometheus gauges report staleness and open issues.
 
+## Subscription table
+
+- Each subscription a member takes out is now a row in its own table
+  (`subscriptions` app), kept as history once it ends. The billing columns on
+  Profile (`stripe_subscription_id`, `subscription_status`, `membership_plan`)
+  stay as a mirror of the current row with one writer,
+  `subscriptions/records.py`, so everything reading them works unchanged. This
+  is the first step of the subscription rework.
+- A data migration fills the table from the columns; `manage.py
+  adopt_billing_columns` catches up after going back to an older version
+  without restoring the database. Subscriptions show read-only in the Django
+  admin, and editing a member's billing columns there updates their rows.
+- The billing integrity check reads the table as a second source and reports
+  where it disagrees with the columns or with itself.
+- One transition table (`subscriptions/transitions.py`) decides which plan
+  change is allowed in which state, for members, admins and Stripe's webhooks
+  alike. Behaviour changes only for inconsistent billing columns: a plan can be
+  resumed only while it is cancelling, a member's command that needs the Stripe
+  subscription is refused when the columns lack its ID (an admin's cancel then
+  deactivates the member, as before), and a payment or cancel for a
+  subscription the columns say has ended starts a new row instead of reopening
+  the old one. The design is in `docs/design/subscriptions/`.
+- The member's plan page says up front when sign up, cancel or resume would be
+  refused for inconsistent billing columns, and asks them to contact the
+  organisers. A member made a member by hand no longer sees a Resume button
+  that can't work.
+- An admin's "Make Member" and "Cancel membership" work whatever the billing
+  columns say, and their dialogs warn when the result leaves the columns
+  inconsistent. The warnings go once MemberMatters' own clock adds manual
+  subscriptions.
+- A plan or tier that members are on, or have been on, can't be deleted: the
+  admin page explains why and suggests hiding it instead of failing with
+  "Request failed".
+
 ## Membership signup & lifecycle rework
 
 - New derived `signupStage` field on `/api/profile/`; frontend screens

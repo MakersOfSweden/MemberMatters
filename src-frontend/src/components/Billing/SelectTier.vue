@@ -456,11 +456,14 @@ export default defineComponent({
             });
           }
         })
-        .catch(() => {
+        .catch((error) => {
+          // A refusal names its reason, such as billing details that don't
+          // match (409) or a locked account (403).
+          const reason = error.response?.data?.message;
           this.disableFinish = false;
           this.$q.dialog({
             title: this.$t('paymentPlans.signupFailed'),
-            message: this.$t('error.contactUs'),
+            message: this.$t(reason || 'error.contactUs'),
           });
         })
         .finally(() => {

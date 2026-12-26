@@ -8,6 +8,14 @@ export const SubscriptionStateSchema = z.enum([
 ]);
 export type SubscriptionState = z.infer<typeof SubscriptionStateSchema>;
 
+// Why an admin's Make Member or Cancel membership warns (D16), until
+// MemberMatters' own clock adds manual subscriptions.
+export const BillingHeadsUpSchema = z.enum([
+  'inactive_with_stripe_subscription',
+  'no_stripe_subscription',
+]);
+export type BillingHeadsUp = z.infer<typeof BillingHeadsUpSchema>;
+
 export const MemberPlanSchema = z.object({
   id: z.number(),
   name: z.string(),

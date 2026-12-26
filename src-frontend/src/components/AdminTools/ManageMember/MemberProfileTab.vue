@@ -444,6 +444,20 @@
         </q-card-section>
         <q-card-section class="q-pt-none">
           <p>{{ $t('adminTools.makeMemberDescription') }}</p>
+          <!-- Admin UI is English only. Goes with the manual clock (D16). -->
+          <q-banner
+            v-if="
+              selectedMember.billingHeadsUp ===
+              'inactive_with_stripe_subscription'
+            "
+            class="bg-warning text-dark rounded-borders"
+          >
+            Heads-up: this member's billing fields say inactive but still name a
+            Stripe subscription. Making them a member by hand changes neither
+            Stripe nor their billing fields, and Stripe may still be charging
+            them. The billing check keeps reporting this member until the fields
+            are corrected in the Django admin.
+          </q-banner>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn
@@ -472,7 +486,39 @@
         </q-card-section>
         <q-card-section class="q-pt-none">
           <p>{{ $t('adminTools.cancelMembershipDescription') }}</p>
-          <template v-if="hasLiveSub">
+          <!-- Admin UI is English only. Goes with the manual clock (D16). -->
+          <q-banner
+            v-if="
+              selectedMember.billingHeadsUp ===
+              'inactive_with_stripe_subscription'
+            "
+            class="bg-warning text-dark rounded-borders q-mb-md"
+          >
+            Heads-up: this member's billing fields say inactive but still name a
+            Stripe subscription. Cancelling acts on that subscription. If Stripe
+            still runs it, it is set to end at the period end, and the member
+            keeps access until then. If it has already ended, the cancel fails
+            and the member stays active: correct their billing fields in the
+            Django admin, then cancel again.
+          </q-banner>
+          <q-banner
+            v-else-if="
+              selectedMember.billingHeadsUp === 'no_stripe_subscription'
+            "
+            class="bg-warning text-dark rounded-borders q-mb-md"
+          >
+            Heads-up: this member's billing fields name a plan or status but no
+            Stripe subscription, so there is nothing to cancel in Stripe.
+            Cancelling deactivates them now and leaves their billing fields as
+            they are. The billing check keeps reporting this member until the
+            fields are corrected in the Django admin.
+          </q-banner>
+          <template
+            v-if="
+              hasLiveSub &&
+              selectedMember.billingHeadsUp !== 'no_stripe_subscription'
+            "
+          >
             <div class="q-mb-sm text-weight-medium">
               {{ $t('adminTools.cancelTimingLabel') }}
             </div>
@@ -887,7 +933,16 @@ export default defineComponent({
         .post(`/api/admin/members/${this.member.id}/cancel-membership/`, {
           timing: this.adminDialogs.cancelMembership.timing,
         })
-        .then(() => {
+        .then((response) => {
+          // Stripe refused the cancel, so nothing changed. Say so, and keep the
+          // dialog open with its heads-up on how to correct the member.
+          if (response.data?.success === false) {
+            this.$q.dialog({
+              title: this.$t('error.error'),
+              message: this.$t('adminTools.cancelMembershipFailed'),
+            });
+            return;
+          }
           this.adminDialogs.cancelMembership.isOpen = false;
           this.$emit('memberUpdated');
         })

@@ -12,6 +12,7 @@ from django.conf import settings
 from constance import config
 from api_general.models import DashboardCard, SiteSession
 from api_admin_tools.models import PaymentPlan
+from subscriptions.transitions import admin_heads_up
 import json
 import uuid
 import logging
@@ -542,6 +543,17 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     )
     subscription_first_created = models.DateTimeField(
         default=None, blank=True, null=True, editable=False
+    )
+    # The subscription that membership_plan, stripe_subscription_id and
+    # subscription_status mirror. Written only by subscriptions/records.py,
+    # together with those columns.
+    current_subscription = models.OneToOneField(
+        "subscriptions.Subscription",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="+",
     )
 
     BILLING_METHODS = (
@@ -1100,6 +1112,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
         Returns a user's profile with a basic amount of info.
         :return: {}
         """
+        heads_up = admin_heads_up(self)
         return {
             "id": self.user.id,
             "admin": self.user.is_staff,
@@ -1130,6 +1143,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
                 "last4": self.stripe_card_last_digits,
             },
             "subscriptionStatus": self.subscription_status,
+            "billingHeadsUp": heads_up.value if heads_up else None,
             "stateLocked": self.state_locked,
             "adminDisabledAccess": self.admin_disabled_access,
         }

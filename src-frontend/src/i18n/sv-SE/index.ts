@@ -505,6 +505,8 @@ export default {
     cancelMembershipTitle: 'Avsluta den här medlemmens medlemskap?',
     cancelMembershipDescription:
       'Avslutar medlemmens Stripe-prenumeration om någon är aktiv och inaktiverar medlemmen.',
+    cancelMembershipFailed:
+      'Stripe godtog inte avslutet, så ingenting ändrades och medlemmen är fortfarande aktiv. Om medlemmens Stripe-prenumeration redan har upphört, rätta faktureringsfälten i Django-admin och avsluta sedan igen.',
     cancelTimingLabel: 'När ska avslutet träda i kraft?',
     cancelTimingAtPeriodEnd:
       'Vid slutet av den aktuella betalningsperioden (medlemmen behåller åtkomsten tills dess)',
@@ -656,6 +658,8 @@ export default {
     cancelFailed: 'Avslut misslyckades',
     resumeFailed: 'Återstart misslyckades',
     resumeButton: 'Återstarta medlemskap',
+    billingDetailsMismatch:
+      'Ditt medlemskap kan inte ändras här just nu, eftersom något inte stämmer i dina betalningsuppgifter. Kontakta oss så löser vi det.',
     cancelling: 'Ditt medlemskap håller på att avslutas',
     cancellingDescription:
       'Ditt medlemskap kommer att avslutas på datumet {date}. Om du vill återstarta ditt medlemskap (se ovan), vänligen klicka nedan.',
