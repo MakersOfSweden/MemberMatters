@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemberProfile } from 'types/member';
+import { fallbackLocale } from '../i18n';
+import dayjs, { setDateLocale } from './dayjs';
 import {
   buildCsvRows,
   emailExportMembers,
@@ -147,6 +149,31 @@ describe('memberExportFields', () => {
     ).toBe(
       'ID,Name,Email,Phone,Membership state,Payment status\n' +
         '7,Åsa Öberg,asa@example.com,+46701234567,New Member,Cancelling\n'
+    );
+  });
+
+  describe('dates', () => {
+    afterEach(() => {
+      dayjs.locale('en');
+      vi.unstubAllEnvs();
+    });
+
+    it.each(['en-AU', 'sv-SE', 'en-US'])(
+      'are written the same in a %s browser',
+      async (browserLocale) => {
+        vi.stubEnv('TZ', 'Europe/Stockholm');
+        await setDateLocale(browserLocale, fallbackLocale);
+        const member = {
+          registrationDate: '2026-05-04T13:05:00.000Z',
+        } as unknown as MemberProfile;
+
+        expect(
+          buildCsvRows(
+            [member],
+            pickedColumns(memberExportFields(false), ['registrationDate'])
+          )[1]
+        ).toEqual(['4 May 2026, 3:05 pm']);
+      }
     );
   });
 

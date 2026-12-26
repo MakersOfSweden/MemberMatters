@@ -7,7 +7,8 @@
 import { stringify } from 'csv-stringify/sync';
 import { MemberProfile } from 'types/member';
 import enAU from '../i18n/en-AU';
-import { ApiDate, formatDate } from '../mixins/formatMixin';
+import { ApiDate } from '../mixins/formatMixin';
+import dayjs from './dayjs';
 import {
   signupStepState,
   SignupStep,
@@ -38,7 +39,10 @@ function exportField<T>(
   return { key, label, columns: [{ header: label, value }], checked };
 }
 
-const exportDate = (date: ApiDate | null) => (date ? formatDate(date) : '');
+// A fixed English format rather than formatDate's, which follows the browser
+// language: the same export then reads the same whoever downloads it.
+const exportDate = (date: ApiDate | null) =>
+  date ? dayjs(date).locale('en').format('D MMM YYYY, h:mm a') : '';
 
 // What either tab of the members page can export. The admin UI is English, so
 // the labels and status values are English whatever the browser language.
