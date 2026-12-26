@@ -985,7 +985,6 @@ class MemberProfile(APIView):
                         "phone",
                         "screen_name",
                         "vehicle_registration_plate",
-                        "exclude_from_email_export",
                     ]
                 )
         except IntegrityError:

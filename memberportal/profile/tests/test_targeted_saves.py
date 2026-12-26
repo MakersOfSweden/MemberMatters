@@ -143,7 +143,6 @@ def test_the_admin_profile_edit_writes_its_fields_and_keeps_a_webhook_write(
                 "phone": "+61417999999",
                 "screenName": "ada",
                 "vehicleRegistrationPlate": "ABC123",
-                "excludeFromEmailExport": True,
             },
             format="json",
         )
@@ -156,4 +155,3 @@ def test_the_admin_profile_edit_writes_its_fields_and_keeps_a_webhook_write(
     assert stored.phone == "+61417999999"
     assert stored.screen_name == "ada"
     assert stored.vehicle_registration_plate == "ABC123"
-    assert stored.exclude_from_email_export is True
