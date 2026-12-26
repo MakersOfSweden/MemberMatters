@@ -103,6 +103,7 @@
     >
       <template v-slot:top-right>
         <q-input
+          ref="searchInput"
           v-model="filter"
           outlined
           dense
@@ -129,12 +130,14 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, computed } from 'vue';
+import { defineComponent, computed, ref } from 'vue';
 import { useStore } from 'vuex';
 import icons from '../../icons';
 import formatMixin from '../../mixins/formatMixin';
 import formMixin from '../../mixins/formMixin';
 import { api } from 'boot/axios';
+import type { QInput } from 'quasar';
+import { useCtrlF } from 'src/composables/search';
 
 export default defineComponent({
   name: 'TiersList',
@@ -146,9 +149,13 @@ export default defineComponent({
 
     getTiers();
 
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+
     return {
       getTiers,
       tiers,
+      searchInput,
     };
   },
   data() {

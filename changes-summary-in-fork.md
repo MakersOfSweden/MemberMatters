@@ -46,6 +46,10 @@
   (`SIGNUP_REQUIRE_PRIVACY_CONSENT`, `TERMS_ACCEPTANCE_CARDS`, `terms_accepted_at`).
 - `FORCE_SIGNUP_COMPLETION` redirects unfinished members; new admin **Signup
   Progress** and **Signup Preview** screens.
+- Admin **Members** and **Signup Progress** are now two tabs of one page, with a
+  shared search, a list/card view toggle (remembered per device), CSV and
+  email-list export on both, and per-step filters on Signup Progress (e.g. copy
+  the emails of everyone who has paid but not been inducted).
 
 ## Admin ManageMember overhaul
 
@@ -157,9 +161,23 @@
 - **UX polish**: responsive dashboard/quick-card grids, mobile-friendly metrics
   charts, profile form switched from auto-save to explicit submit, per-route
   `allowedStates` route guards.
+- **RFID collisions name the holder**: giving a member a tag another member
+  already holds now tells the admin who holds it, as they type and on save,
+  instead of reporting a screen-name clash. Member-facing card entry stays
+  anonymous.
+- **RFID format rules**: optional `RFID_NUMERIC_ONLY` and `RFID_MAX_LENGTH`
+  (both off by default) refuse tags that door controllers can't parse, e.g.
+  26-bit Wiegand, in the admin profile editor and at signup. Tags that already
+  break them are left out of device syncs and logged, instead of breaking the
+  sync.
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.
+- **Ctrl/Cmd+F on other list pages**: the shortcut now focuses the table
+  search on every list and admin page that has one (devices, tiers and plans,
+  a member's billing and log tabs, kiosks, last seen, recent swipes, meetings,
+  Member Bucks, proxies, signup progress), with the member list's rules. A
+  dialog over a list takes the shortcut while it is open.
 - **Skip Signup** on the plan page now asks for confirmation, stating that the
   person will not be a member.
 - **Route guard fix**: a failed profile fetch now redirects instead of hanging
