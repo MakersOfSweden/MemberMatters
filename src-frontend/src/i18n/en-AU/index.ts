@@ -43,6 +43,7 @@ export default {
     billing: 'Billing Method',
     profile: 'Profile',
     checkAccess: 'Access Permissions',
+    manageInterlocks: 'Manage Interlocks',
     memberbucks: 'Spacebucks',
     membershipPlan: 'Membership Plan',
 
@@ -249,6 +250,33 @@ export default {
     authorised: 'Authorised',
     unauthorised: 'Unauthorised',
     maintenance: 'Maintenance Lockout',
+    grantedBy: 'Granted by {name}',
+    grantedByOn: 'Granted by {name} on {date}',
+    roleTrainer: 'Trainer',
+    roleAdmin: 'Admin',
+    trainerPanelDesc:
+      'As a trainer you can grant and revoke member access to the interlocks below.',
+    noManagedInterlocks: 'You are not a trainer on any interlocks.',
+    authorisedMembers: 'Authorised Members',
+    noMembersWithAccess: 'No members have been granted access yet.',
+    searchMembers: 'Search members',
+    typeToSearchMembers: 'Type at least two letters of a name or email',
+    grantAccess: 'Grant Access',
+    revokeAccess: 'Revoke Access',
+    rolesTab: 'Roles',
+    trainers: 'Trainers',
+    noTrainers: 'No trainers have been assigned yet.',
+    assignTrainer: 'Assign Trainer',
+    revokeTrainer: 'Remove Trainer',
+    confirmRevokeAccessTitle: 'Remove Access',
+    confirmRevokeAccessMessage:
+      "Are you sure you want to remove {name}'s access to {interlock}?",
+    confirmRevokeTrainerTitle: 'Remove Trainer',
+    confirmRevokeTrainerMessage:
+      'Are you sure you want to remove {name} as a trainer for {interlock}? They will keep their access to it.',
+    confirmRevokeTrainerAccessTitle: 'Remove a Trainer',
+    confirmRevokeTrainerAccessMessage:
+      'This member is a trainer for {interlock}. Removing their access also removes them as a trainer. Continue?',
     door: 'Door | Doors',
     interlock: 'Interlock | Interlocks',
     memberbucksDevice: 'Spacebucks | Spacebucks',
@@ -788,6 +816,14 @@ export default {
     ipAddress: 'Interlock IP Address',
     inProgress: 'In Progress',
     finished: 'Finished',
+    create: 'Add Interlock',
+    createSuccess: 'Interlock added.',
+    createFail: 'Failed to add the interlock.',
+    serialNumber: 'Device Serial Number',
+    serialNumberEditHint:
+      'The serial number the device connects with. Blank if no device is fitted yet.',
+    serialNumberHint:
+      'Optional. With it, the device uses this interlock when it first connects.',
   },
   'memberbucks-devices': {
     nodata: 'There are no spacebucks devices in the system.',

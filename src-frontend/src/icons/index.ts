@@ -89,6 +89,7 @@ export default {
   lock: 'mdi-lock-outline',
   unlock: 'mdi-lock-open-variant-outline',
   accessDisabled: 'mdi-block-helper',
+  revokeAccess: 'mdi-account-remove',
 
   member_count_total: 'mdi-account-multiple',
   member_count_6_months_total: 'mdi-account-multiple',

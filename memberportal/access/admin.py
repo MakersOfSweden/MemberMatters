@@ -28,6 +28,19 @@ class InterlockAdmin(admin.ModelAdmin):
     pass
 
 
+@admin.register(InterlockAccessGrant)
+class InterlockAccessGrantAdmin(admin.ModelAdmin):
+    list_display = ("profile", "interlock", "role", "granted_by", "granted_date")
+    list_filter = ("role", "interlock")
+    search_fields = (
+        "profile__first_name",
+        "profile__last_name",
+        "profile__user__email",
+        "interlock__name",
+    )
+    raw_id_fields = ("profile", "granted_by")
+
+
 @admin.register(InterlockLog)
 class InterlockLogAdmin(admin.ModelAdmin):
     pass

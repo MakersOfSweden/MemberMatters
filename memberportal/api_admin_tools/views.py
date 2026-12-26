@@ -1,3 +1,4 @@
+import csv
 import json
 import re
 from datetime import datetime
@@ -11,9 +12,10 @@ from constance import config
 from constance.codecs import dumps, loads
 from constance.models import Constance as ConstanceSetting
 from django.db import IntegrityError, transaction
-from django.db.models import F, Sum, Value, CharField, Count, Max
+from django.db.models import F, Sum, Value, CharField, Count, Max, Prefetch
 from django.db.models.functions import Concat
 from django.db.utils import OperationalError
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -28,7 +30,7 @@ from sentry_sdk import capture_exception
 from sentry_sdk import capture_message
 
 from access import models
-from access.models import DoorLog, InterlockLog
+from access.models import DoorLog, InterlockAccessGrant, InterlockLog
 from api_general.models import DashboardCard
 from api_billing.stripe_utils import (
     invoice_subscription_id,
@@ -559,6 +561,9 @@ class Doors(APIView):
         if door.locked_out != data.get("maintenanceLockout"):
             locked_out_changed = True
 
+        # Noted before the fields are overwritten below.
+        exempt_signin_changed = door.exempt_signin != data.get("exemptFromSignin")
+
         door.name = data.get("name")
         door.description = data.get("description")
         door.ip_address = data.get("ipAddress")
@@ -591,7 +596,7 @@ class Doors(APIView):
             all_members_added
             or all_members_removed
             or locked_out_changed
-            or door.exempt_signin != data.get("exemptFromSignin")
+            or exempt_signin_changed
         ):
             # once we're done, sync changes to the device
             door.sync()
@@ -611,17 +616,87 @@ class Doors(APIView):
         return Response()
 
 
+class InterlockCreateSerializer(serializers.ModelSerializer):
+    ipAddress = serializers.IPAddressField(
+        source="ip_address", required=False, allow_null=True, allow_blank=True
+    )
+    # Optional. A device commissions itself by serial number when it first
+    # connects, so giving it here binds the device to this interlock (and the
+    # access already granted on it) rather than to a new one.
+    serialNumber = serializers.CharField(
+        source="serial_number",
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        max_length=50,
+    )
+
+    class Meta:
+        model = models.Interlock
+        fields = ("name", "description", "ipAddress", "serialNumber")
+        extra_kwargs = {"description": {"required": False, "allow_blank": True}}
+
+    def validate_ipAddress(self, value):
+        # The column is nullable, and on Postgres an empty string isn't an inet.
+        return value or None
+
+    def validate_serialNumber(self, value):
+        value = value or None
+        # Unique across every kind of device, not just interlocks: the column
+        # is on the shared AccessControlledDevice table.
+        others = models.AccessControlledDevice.objects.filter(serial_number=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if value and others.exists():
+            raise serializers.ValidationError(
+                "Another device already has this serial number."
+            )
+        return value
+
+
 class Interlocks(APIView):
     """
     get: returns a list of interlocks.
+    post: create an interlock.
     put: update a specific interlock.
     delete: delete a specific interlock.
     """
 
     permission_classes = (permissions.IsAdminUser,)
 
+    def post(self, request):
+        serializer = InterlockCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            with transaction.atomic():
+                interlock = serializer.save()
+        except IntegrityError:
+            # Validation passed, but another admin, or a device commissioning
+            # itself, took the name or serial number before the insert.
+            return Response(
+                {
+                    "non_field_errors": [
+                        "Another device was just added with this name or serial "
+                        "number."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"id": interlock.id}, status=status.HTTP_201_CREATED)
+
     def get(self, request):
-        interlocks = models.Interlock.objects.all()
+        # By name, as the device table sorts them, so Previous/Next in the
+        # device dialog walk the order the admin sees.
+        interlocks = models.Interlock.objects.order_by("name").prefetch_related(
+            Prefetch(
+                "access_grants",
+                queryset=InterlockAccessGrant.objects.select_related(
+                    "profile__user", "granted_by__profile"
+                ).order_by(F("granted_date").desc(nulls_last=True), "-id"),
+            )
+        )
 
         def get_interlock(interlock):
             # Calculate total on time
@@ -653,6 +728,7 @@ class Interlocks(APIView):
                 "name": interlock.name,
                 "description": interlock.description,
                 "ipAddress": interlock.ip_address,
+                "serialNumber": interlock.serial_number,
                 "lastSeen": interlock.last_seen,
                 "offline": interlock.get_unavailable(),
                 "defaultAccess": interlock.all_members,
@@ -662,6 +738,9 @@ class Interlocks(APIView):
                 "hiddenToMembers": interlock.hidden,
                 "totalTimeSeconds": total_time_seconds,
                 "userStats": list(stats),
+                "authorisedMembers": [
+                    grant.get_object() for grant in interlock.access_grants.all()
+                ],
             }
 
         return Response(map(get_interlock, interlocks))
@@ -669,6 +748,19 @@ class Interlocks(APIView):
     def put(self, request, interlock_id):
         interlock = models.Interlock.objects.get(pk=interlock_id)
         data = request.data
+
+        # Optional, so callers that don't send it leave the device bound. It's
+        # checked before anything is saved, as Add Interlock checks it.
+        if "serialNumber" in data:
+            serial = InterlockCreateSerializer(
+                instance=interlock,
+                data={"serialNumber": data.get("serialNumber")},
+                partial=True,
+            )
+            if not serial.is_valid():
+                return Response(serial.errors, status=status.HTTP_400_BAD_REQUEST)
+            interlock.serial_number = serial.validated_data["serial_number"]
+
         all_members_added = False
         all_members_removed = False
         locked_out_changed = False
@@ -682,6 +774,9 @@ class Interlocks(APIView):
         if interlock.locked_out != data.get("maintenanceLockout"):
             locked_out_changed = True
 
+        # Noted before the fields are overwritten below.
+        exempt_signin_changed = interlock.exempt_signin != data.get("exemptFromSignin")
+
         interlock.name = data.get("name")
         interlock.description = data.get("description")
         interlock.ip_address = data.get("ipAddress")
@@ -692,7 +787,10 @@ class Interlocks(APIView):
         interlock.hidden = data.get("hiddenToMembers")
         interlock.save()
 
-        if locked_out_changed:
+        # Device messages go to the serial number. An interlock added from the
+        # web UI has none until a device is bound to it, so there's no one to
+        # tell (sync() makes the same check).
+        if locked_out_changed and interlock.serial_number:
             channel_layer = get_channel_layer()
             async_to_sync(channel_layer.group_send)(
                 interlock.serial_number, {"type": "update_device_locked_out"}
@@ -711,16 +809,17 @@ class Interlocks(APIView):
             all_members_added
             or all_members_removed
             or locked_out_changed
-            or interlock.exempt_signin != data.get("exemptFromSignin")
+            or exempt_signin_changed
         ):
             # once we're done, sync changes to the device
             interlock.sync()
 
             # update the door object on the websocket consumer
-            channel_layer = get_channel_layer()
-            async_to_sync(channel_layer.group_send)(
-                interlock.serial_number, {"type": "update_device_object"}
-            )
+            if interlock.serial_number:
+                channel_layer = get_channel_layer()
+                async_to_sync(channel_layer.group_send)(
+                    interlock.serial_number, {"type": "update_device_object"}
+                )
 
         return Response()
 
@@ -729,6 +828,68 @@ class Interlocks(APIView):
         interlock.delete()
 
         return Response()
+
+
+def _spreadsheet_safe(value):
+    """Stops a spreadsheet running a cell as a formula (CSV injection).
+
+    Member names are typed in by members, and this file is meant to be opened
+    in a spreadsheet, where a cell starting with one of these runs as one.
+    """
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+class InterlockAccessCSV(APIView):
+    """
+    get: every interlock grant as a CSV: who may use which interlock, in what
+    role, and who granted it when.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def get(self, request):
+        grants = InterlockAccessGrant.objects.select_related(
+            "interlock", "profile__user", "granted_by__profile"
+        ).order_by(
+            "interlock__name", "role", "profile__first_name", "profile__last_name"
+        )
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="interlock-access.csv"'
+        writer = csv.writer(response)
+        writer.writerow(
+            [
+                "Interlock",
+                "Member Name",
+                "Member Email",
+                "Role",
+                "Granted By",
+                "Granted Date",
+            ]
+        )
+        for grant in grants:
+            granted_date = (
+                timezone.localtime(grant.granted_date).strftime("%Y-%m-%d %H:%M")
+                if grant.granted_date
+                else ""
+            )
+            writer.writerow(
+                [
+                    _spreadsheet_safe(value)
+                    for value in [
+                        grant.interlock.name,
+                        grant.profile.get_full_name(),
+                        grant.profile.user.email,
+                        grant.role,
+                        grant.granted_by_name or "",
+                        granted_date,
+                    ]
+                ]
+            )
+
+        return response
 
 
 class MemberbucksDevices(APIView):

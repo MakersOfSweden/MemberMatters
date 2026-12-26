@@ -43,6 +43,7 @@ export default {
     billing: 'Betalmetod',
     profile: 'Profil',
     checkAccess: 'Åtkomsträttigheter',
+    manageInterlocks: 'Hantera lås',
     memberbucks: 'Spacebucks',
     membershipPlan: 'Medlemskapsplan',
 
@@ -242,6 +243,34 @@ export default {
     authorised: 'Behörig',
     unauthorised: 'Åtkomst saknas',
     maintenance: 'Underhåll pågår',
+    grantedBy: 'Beviljad av {name}',
+    grantedByOn: 'Beviljad av {name} den {date}',
+    roleTrainer: 'Instruktör',
+    roleAdmin: 'Administratör',
+    trainerPanelDesc:
+      'Som instruktör kan du ge och ta bort medlemmars åtkomst till låsen nedan.',
+    noManagedInterlocks: 'Du är inte instruktör för något lås.',
+    authorisedMembers: 'Behöriga medlemmar',
+    noMembersWithAccess: 'Inga medlemmar har fått åtkomst ännu.',
+    searchMembers: 'Sök medlemmar',
+    typeToSearchMembers:
+      'Skriv minst två tecken av ett namn eller en e-postadress',
+    grantAccess: 'Ge åtkomst',
+    revokeAccess: 'Ta bort åtkomst',
+    rolesTab: 'Roller',
+    trainers: 'Instruktörer',
+    noTrainers: 'Inga instruktörer har utsetts ännu.',
+    assignTrainer: 'Utse instruktör',
+    revokeTrainer: 'Ta bort instruktör',
+    confirmRevokeAccessTitle: 'Ta bort åtkomst',
+    confirmRevokeAccessMessage:
+      'Är du säker på att du vill ta bort åtkomsten till {interlock} för {name}?',
+    confirmRevokeTrainerTitle: 'Ta bort instruktör',
+    confirmRevokeTrainerMessage:
+      'Är du säker på att {name} inte längre ska vara instruktör för {interlock}? Åtkomsten till låset behålls.',
+    confirmRevokeTrainerAccessTitle: 'Ta bort en instruktör',
+    confirmRevokeTrainerAccessMessage:
+      'Medlemmen är instruktör för {interlock}. Om åtkomsten tas bort slutar medlemmen också vara instruktör. Fortsätta?',
     door: 'Dörr | Dörrar',
     interlock: 'Lås | Lås',
     memberbucksDevice: 'Spacebucks | Spacebucks',
@@ -774,6 +803,14 @@ export default {
     ipAddress: 'Lås IP Address',
     inProgress: 'Pågår',
     finished: 'Färdig',
+    create: 'Lägg till lås',
+    createSuccess: 'Låset har lagts till.',
+    createFail: 'Det gick inte att lägga till låset.',
+    serialNumber: 'Enhetens serienummer',
+    serialNumberEditHint:
+      'Serienumret som enheten ansluter med. Tomt om ingen enhet är monterad än.',
+    serialNumberHint:
+      'Valfritt. Då använder enheten det här låset när den ansluter första gången.',
   },
   'memberbucks-devices': {
     nodata: 'Det finns inga spacebucks-enheter i systemet.',

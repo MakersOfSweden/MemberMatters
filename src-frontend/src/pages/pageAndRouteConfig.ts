@@ -16,6 +16,8 @@ export type PageAndRouteConfigType = {
   featureEnabledFlag?: string;
   bgGradient?: boolean;
   allowedStates?: MemberState[];
+  // a profile.permissions flag the viewer must have, e.g. 'interlockTrainer'
+  permission?: string;
   children?: PageAndRouteConfigType[];
   defaultParams?: { [key: string]: string };
 };
@@ -235,6 +237,14 @@ const PageAndRouteConfig: PageAndRouteConfigType[] = [
         allowedStates: ['accountonly', 'active', 'inactive'],
         featureEnabledFlag: 'enableStatsPage',
         component: () => import('pages/Stats.vue'),
+      },
+      {
+        icon: icons.interlocks,
+        to: '/tools/interlocks',
+        name: 'manageInterlocks',
+        loggedIn: true,
+        permission: 'interlockTrainer',
+        component: () => import('pages/ManageInterlocks.vue'),
       },
     ],
   },

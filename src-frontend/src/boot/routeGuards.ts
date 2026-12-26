@@ -2,6 +2,7 @@ import { Platform } from 'quasar';
 import { defineBoot } from '#q-app';
 import store from 'src/store';
 import type { MemberState } from '../pages/pageAndRouteConfig';
+import { hasPagePermission } from '../utils/pagePermission';
 
 // Signup stages FORCE_SIGNUP_COMPLETION redirects out of. 'awaiting_payment' is
 // deliberately absent: those members have finished every step they can and are
@@ -80,8 +81,21 @@ export default defineBoot(({ router }) => {
       }
     }
 
+    // A permission such as interlockTrainer can be given or taken away while
+    // the member is logged in, so check it against a fresh profile.
+    if (to.meta.permission && store.getters['profile/loggedIn'] === true) {
+      try {
+        await store.dispatch('profile/getProfile');
+      } catch {
+        // Fall back to the profile already loaded.
+      }
+    }
+
     const profile = store.getters['profile/profile'];
     const features = store.getters['config/features'];
+
+    if (!hasPagePermission(profile, to.meta.permission as string | undefined))
+      return next({ name: 'Error403' });
 
     // FORCE_SIGNUP_COMPLETION: hold new members on the membership plan screen
     // until they finish signing up. Runs ahead of the allowedStates check so an

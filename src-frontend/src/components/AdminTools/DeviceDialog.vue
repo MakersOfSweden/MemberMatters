@@ -2,7 +2,7 @@
   <q-dialog ref="dialog" @hide="onDialogHide">
     <!-- <q-card class="q-dialog-plugin"> -->
     <q-card
-      class="q-dialog-plugin"
+      class="q-dialog-plugin column"
       style="max-width: 800px; width: 100%; height: 650px"
     >
       <!-- <h3>
@@ -16,9 +16,14 @@
       >
         <q-tab name="manageDevice" :label="$t('menuLink.manageDevice')" />
         <q-tab name="stats" :label="$t('adminTools.stats')" />
+        <q-tab
+          v-if="deviceType === 'interlocks'"
+          name="roles"
+          :label="$t('access.rolesTab')"
+        />
       </q-tabs>
       <q-separator />
-      <q-tab-panels v-model="tab" animated>
+      <q-tab-panels v-model="tab" animated class="col" style="overflow-y: auto">
         <q-tab-panel name="manageDevice" class="q-px-lg q-py-lg">
           <q-card-section>
             <q-form ref="formRef">
@@ -64,6 +69,25 @@
                   <template v-slot:append>
                     <saved-notification
                       :success="saved.ipAddress"
+                      show-text
+                      :error="saved.error"
+                    />
+                  </template>
+                </q-input>
+
+                <q-input
+                  v-if="deviceType === 'interlocks'"
+                  v-model="device.serialNumber"
+                  outlined
+                  maxlength="50"
+                  :label="$t('interlocks.serialNumber')"
+                  :hint="$t('interlocks.serialNumberEditHint')"
+                  :debounce="debounceLength"
+                  @update:model-value="saveChange('serialNumber')"
+                >
+                  <template v-slot:append>
+                    <saved-notification
+                      :success="saved.serialNumber"
                       show-text
                       :error="saved.error"
                     />
@@ -259,9 +283,166 @@
             </q-table>
           </div>
         </q-tab-panel>
+
+        <q-tab-panel v-if="deviceType === 'interlocks'" name="roles">
+          <div class="q-mb-lg">
+            <div class="row items-center q-mb-xs">
+              <div class="text-subtitle2 col">{{ $t('access.trainers') }}</div>
+              <q-btn
+                flat
+                dense
+                size="sm"
+                color="blue"
+                :icon="icons.addAlternative"
+                :label="$t('access.assignTrainer')"
+                @click="openRoleAssign('trainer')"
+              />
+            </div>
+            <q-list bordered separator dense>
+              <q-item v-if="!membersWithRole('trainer').length">
+                <q-item-section class="text-grey-6 text-caption">
+                  {{ $t('access.noTrainers') }}
+                </q-item-section>
+              </q-item>
+              <q-item v-for="m in membersWithRole('trainer')" :key="m.userId">
+                <q-item-section>
+                  <q-item-label>{{ m.name }}</q-item-label>
+                  <q-item-label caption>{{ grantText(m) }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    size="sm"
+                    color="negative"
+                    :icon="icons.revokeAccess"
+                    @click="revokeRole(m, 'trainer')"
+                  >
+                    <q-tooltip>{{ $t('access.revokeTrainer') }}</q-tooltip>
+                  </q-btn>
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </div>
+
+          <div>
+            <div class="row items-center q-mb-xs">
+              <div class="text-subtitle2 col">
+                {{ $t('access.authorisedMembers') }}
+              </div>
+              <q-btn
+                flat
+                dense
+                size="sm"
+                color="positive"
+                :icon="icons.addAlternative"
+                :label="$t('access.grantAccess')"
+                @click="openRoleAssign('user')"
+              />
+            </div>
+            <q-list bordered separator dense>
+              <q-item v-if="!(device.authorisedMembers || []).length">
+                <q-item-section class="text-grey-6 text-caption">
+                  {{ $t('access.noMembersWithAccess') }}
+                </q-item-section>
+              </q-item>
+              <q-item v-for="m in membersWithRole('user')" :key="m.userId">
+                <q-item-section>
+                  <q-item-label>{{ m.name }}</q-item-label>
+                  <q-item-label caption>{{ grantText(m) }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    size="sm"
+                    color="negative"
+                    :icon="icons.revokeAccess"
+                    @click="revokeRole(m, 'user')"
+                  >
+                    <q-tooltip>{{ $t('access.revokeAccess') }}</q-tooltip>
+                  </q-btn>
+                </q-item-section>
+              </q-item>
+              <!-- Trainers can use the interlock too; they're removed from
+                   the trainers list above. -->
+              <q-item
+                v-for="m in membersWithRole('trainer')"
+                :key="'trainer-' + m.userId"
+              >
+                <q-item-section>
+                  <q-item-label>{{ m.name }}</q-item-label>
+                  <q-item-label caption>{{ grantText(m) }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-badge color="blue">{{ $t('access.roleTrainer') }}</q-badge>
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </div>
+        </q-tab-panel>
       </q-tab-panels>
 
-      <q-card-actions align="right" class="row absolute-bottom">
+      <q-dialog
+        v-model="roleAssignDialog"
+        @show="$refs.roleMemberSelect?.focus()"
+      >
+        <q-card style="min-width: 350px">
+          <q-card-section class="row items-center">
+            <div class="text-h6">{{ roleAssignLabel }}</div>
+            <q-space />
+            <q-btn :icon="icons.close" flat round dense v-close-popup />
+          </q-card-section>
+          <q-card-section>
+            <q-select
+              ref="roleMemberSelect"
+              v-model="selectedRoleMembers"
+              use-input
+              clearable
+              multiple
+              use-chips
+              outlined
+              :label="$t('access.searchMembers')"
+              :options="roleMemberOptions"
+              option-label="name"
+              option-value="id"
+              @filter="searchRoleMembers"
+              @keydown.enter="onRoleMemberSearchEnter"
+              @add="clearRoleMemberSearch"
+            >
+              <template v-slot:option="scope">
+                <q-item v-bind="scope.itemProps">
+                  <q-item-section>
+                    <q-item-label>{{ scope.opt.name }}</q-item-label>
+                    <q-item-label caption>{{ scope.opt.email }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+              </template>
+              <template v-slot:no-option>
+                <q-item>
+                  <q-item-section class="text-grey">
+                    {{ $t('access.typeToSearchMembers') }}
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat :label="$t('button.cancel')" v-close-popup />
+            <q-btn
+              color="primary"
+              :label="roleAssignLabel"
+              :disable="!roleMembers.length"
+              :loading="assigning"
+              @click="confirmRoleAssign"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+
+      <q-card-actions align="right" class="row">
         <div class="q-pr-sm">
           {{ device.name }}
         </div>
@@ -291,6 +472,16 @@ import formatMixin from '@mixins/formatMixin';
 import SavedNotification from '@components/SavedNotification.vue';
 import { ref } from 'vue';
 import { useCtrlF } from 'src/composables/search';
+import { formatDate } from '@mixins/formatMixin';
+import {
+  enterAction,
+  grantCaption,
+  indexOfId,
+  membersWithRole,
+  stepIndex,
+} from '../../utils/interlockAccess';
+import { keepFormFields } from '../../utils/deviceForm';
+import { inSequence } from '../../utils/inSequence';
 
 export default {
   emits: ['ok', 'cancel', 'hide'],
@@ -332,6 +523,12 @@ export default {
         reboot: false,
         sync: false,
       },
+      roleAssignDialog: false,
+      roleAssignRole: 'user',
+      selectedRoleMembers: [],
+      roleMemberOptions: [],
+      // A role change is in flight: Enter or a second click mustn't resend it.
+      assigning: false,
       filter: '',
       devicePagination: {
         sortBy: 'desc',
@@ -345,6 +542,7 @@ export default {
         name: false,
         description: false,
         ipAddress: false,
+        serialNumber: false,
         defaultAccess: false,
         maintenanceLockout: false,
         playThemeOnSwipe: false,
@@ -377,9 +575,16 @@ export default {
     });
 
     this.interval = setInterval(() => {
-      this.getDoors();
-      this.getInterlocks();
-      this.getMemberbucksDevices();
+      Promise.allSettled([
+        this.getDoors(),
+        this.getInterlocks(),
+        this.getMemberbucksDevices(),
+      ]).then(() => {
+        // Refresh the shown device in place, keeping any half-typed form
+        // edits. Not while the member search is open, so a refresh can't
+        // change the device under it.
+        if (!this.roleAssignDialog) this.syncCurrentDevice(true);
+      });
     }, 30 * 1000);
 
     // find the device index from the devices list
@@ -413,23 +618,44 @@ export default {
       'getMemberbucksDevices',
     ]),
     ...mapGetters('config', ['siteLocaleCurrency']),
+    deviceList() {
+      if (this.deviceType === 'doors') return this.doors;
+      if (this.deviceType === 'interlocks') return this.interlocks;
+      if (this.deviceType === 'memberbucks-devices')
+        return this.memberbucksDevices;
+      return [];
+    },
+    // Opens the device the dialog was asked for, by id. If it doesn't exist
+    // (a stale link), the device stays empty and mounted() shows the 404.
     initForm() {
-      if (this.deviceType === 'doors') {
-        if (this.deviceIndex === this.doors.length) {
-          this.deviceIndex = 0;
-        }
-        this.device = this.doors[this.deviceIndex];
-      } else if (this.deviceType === 'interlocks') {
-        if (this.deviceIndex === this.interlocks.length) {
-          this.deviceIndex = 0;
-        }
-        this.device = this.interlocks[this.deviceIndex];
-      } else if (this.deviceType === 'memberbucks-devices') {
-        if (this.deviceIndex === this.memberbucksDevices.length) {
-          this.deviceIndex = 0;
-        }
-        this.device = this.memberbucksDevices[this.deviceIndex];
-      }
+      const list = this.deviceList();
+      const index = indexOfId(list, this.deviceId);
+      if (index === -1) return;
+      this.deviceIndex = index;
+      this.device = list[index];
+    },
+    // Picks up fresh data for the device being shown after the list is
+    // refetched. Leaves the view alone if the device has gone. keepEdits
+    // keeps the form fields as they are on screen.
+    syncCurrentDevice(keepEdits = false) {
+      const list = this.deviceList();
+      const index = indexOfId(list, this.device?.id);
+      if (index === -1) return;
+      this.deviceIndex = index;
+      this.device = keepEdits
+        ? keepFormFields(list[index], this.device)
+        : list[index];
+    },
+    stepDevice(delta) {
+      const list = this.deviceList();
+      if (!list.length) return;
+      this.deviceIndex = stepIndex(
+        list,
+        this.device?.id,
+        this.deviceIndex,
+        delta
+      );
+      this.device = list[this.deviceIndex];
     },
     unlockDevice() {
       this.unlockLoading = true;
@@ -551,7 +777,7 @@ export default {
                 }, 1500);
               })
               .catch(() => {
-                this.initForm();
+                this.syncCurrentDevice();
                 this.saved.error = true;
                 this.saved[field] = true;
                 setTimeout(() => {
@@ -593,33 +819,140 @@ export default {
     },
 
     onNextClick() {
-      this.deviceIndex = this.deviceIndex + 1;
-      this.initForm();
+      this.stepDevice(1);
     },
     onPreviousClick() {
-      let newDevice;
-      this.deviceIndex = this.deviceIndex - 1;
-      if (this.deviceIndex === -1) {
-        if (this.deviceType === 'doors') {
-          this.deviceIndex += this.doors.length;
-        } else if (this.deviceType === 'interlocks') {
-          this.deviceIndex += this.interlocks.length;
-        } else if (this.deviceType === 'memberbucks-devices') {
-          this.deviceIndex += this.memberbucksDevices.length;
-        }
+      this.stepDevice(-1);
+    },
+
+    membersWithRole(role) {
+      return membersWithRole(this.device.authorisedMembers, role);
+    },
+    grantText(member) {
+      const { key, params } = grantCaption(member, (date) =>
+        formatDate(date, false)
+      );
+      return this.$t(key, params);
+    },
+    requestFailed() {
+      this.$q.dialog({
+        title: this.$t('error.error'),
+        message: this.$t('error.requestFailed'),
+      });
+    },
+    refreshInterlocks() {
+      return this.getInterlocks().then(() => this.syncCurrentDevice());
+    },
+    openRoleAssign(role) {
+      this.roleAssignRole = role;
+      this.selectedRoleMembers = [];
+      this.roleMemberOptions = [];
+      this.roleAssignDialog = true;
+    },
+    onRoleMemberSearchEnter(event) {
+      const action = enterAction(
+        this.$refs.roleMemberSelect?.getOptionIndex() ?? -1,
+        this.roleMembers.length > 0
+      );
+      if (action !== 'submit') return;
+      event.preventDefault();
+      this.confirmRoleAssign();
+    },
+    clearRoleMemberSearch() {
+      // See InterlockManagePanel: resets the highlight a multiple select
+      // leaves on the option just picked.
+      this.$refs.roleMemberSelect?.updateInputValue('');
+    },
+    searchRoleMembers(val, update) {
+      if (val.trim().length < 2) {
+        update(() => {
+          this.roleMemberOptions = [];
+        });
+        return;
       }
-      if (this.deviceType === 'doors') {
-        newDevice = this.doors[this.deviceIndex];
-      } else if (this.deviceType === 'interlocks') {
-        newDevice = this.interlocks[this.deviceIndex];
-      } else if (this.deviceType === 'memberbucks-devices') {
-        newDevice = this.memberbucksDevices[this.deviceIndex];
-      }
-      this.device = newDevice;
+      this.$axios
+        .get('/api/access/members/search/', {
+          params: {
+            q: val,
+            exclude_interlock: this.device.id,
+            // Members with plain access can still be made trainers.
+            ...(this.roleAssignRole === 'trainer' && {
+              exclude_role: 'trainer',
+            }),
+          },
+        })
+        .then((response) => {
+          update(
+            () => {
+              this.roleMemberOptions = response.data;
+            },
+            (select) => {
+              // Highlight the top match so Enter picks it. This runs after
+              // QSelect has redrawn its menu, which a nextTick would not.
+              if (select.options.length && select.getOptionIndex() === -1)
+                select.moveOptionSelection(1, true);
+            }
+          );
+        })
+        .catch(() => {
+          update(() => {
+            this.roleMemberOptions = [];
+          });
+        });
+    },
+    confirmRoleAssign() {
+      if (this.assigning) return;
+      this.assigning = true;
+      const action =
+        this.roleAssignRole === 'trainer' ? 'assign-trainer' : 'authorise';
+      const deviceId = this.device.id;
+      inSequence(this.roleMembers, (member) =>
+        this.$axios.put(
+          `/api/access/interlocks/${deviceId}/${action}/${member.id}/`
+        )
+      ).then((failed) => {
+        this.assigning = false;
+        this.roleAssignDialog = false;
+        this.refreshInterlocks();
+        if (failed) this.requestFailed();
+      });
+    },
+    revokeRole(member, role) {
+      const interlock = this.device;
+      const action = role === 'trainer' ? 'revoke-trainer' : 'revoke';
+      const keys =
+        role === 'trainer' ? 'confirmRevokeTrainer' : 'confirmRevokeAccess';
+      this.$q
+        .dialog({
+          title: this.$t(`access.${keys}Title`),
+          message: this.$t(`access.${keys}Message`, {
+            name: member.name,
+            interlock: interlock.name,
+          }),
+          persistent: true,
+          ok: { label: this.$t('button.ok'), color: 'negative' },
+          cancel: { label: this.$t('button.cancel'), flat: true },
+        })
+        .onOk(() => {
+          this.$axios
+            .put(
+              `/api/access/interlocks/${interlock.id}/${action}/${member.userId}/`
+            )
+            .then(() => this.refreshInterlocks())
+            .catch(() => this.requestFailed());
+        });
     },
   },
   computed: {
     ...mapGetters('adminTools', ['doors', 'interlocks', 'memberbucksDevices']),
+    roleMembers() {
+      return this.selectedRoleMembers ?? [];
+    },
+    roleAssignLabel() {
+      return this.roleAssignRole === 'trainer'
+        ? this.$t('access.assignTrainer')
+        : this.$t('access.grantAccess');
+    },
     deviceCount() {
       if (this.deviceType === 'doors') {
         return this.doors.length;
