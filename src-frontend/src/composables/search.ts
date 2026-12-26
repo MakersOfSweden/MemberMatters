@@ -19,8 +19,8 @@ type ShortcutEvent = Pick<
 
 /**
  * Whether a keydown is Ctrl/Cmd+F that should jump to the page's search box
- * rather than open the browser's find bar. Typing in any text field still gets
- * native find. Matches the member list's own handler (MembersList.vue).
+ * rather than open the browser's find bar, which only sees the current page of
+ * a table. Typing in any text field still gets native find.
  */
 export function shouldFocusSearch(event: ShortcutEvent): boolean {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {

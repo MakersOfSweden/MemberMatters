@@ -73,17 +73,23 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import type { QInput } from 'quasar';
 import icons from '@icons';
 import MembersList from '@components/AdminTools/MembersList.vue';
 import SignupProgressList from '@components/AdminTools/SignupProgressList.vue';
+import { useCtrlF } from 'src/composables/search';
 
 // Members and Signup Progress as two tabs of one page, sharing the search box
 // and the list/card toggle.
 export default defineComponent({
   name: 'MembersPage',
   components: { MembersList, SignupProgressList },
+  setup() {
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   computed: {
     icons() {
       return icons;
@@ -141,33 +147,6 @@ export default defineComponent({
     if (!this.view) {
       this.view = this.$q.screen.lt.md ? 'grid' : 'list';
     }
-  },
-  mounted() {
-    window.addEventListener('keydown', this.onKeydown);
-  },
-  beforeUnmount() {
-    window.removeEventListener('keydown', this.onKeydown);
-  },
-  methods: {
-    // Ctrl/Cmd+F jumps to the member search instead of the browser's find bar,
-    // which can only see the current page of the table anyway. Typing in any
-    // other field still gets native find.
-    onKeydown(event: KeyboardEvent) {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
-        return;
-      }
-      // Caps Lock reports 'F' even with shift up.
-      if (event.key.toLowerCase() !== 'f') return;
-
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) {
-        return;
-      }
-
-      event.preventDefault();
-      (this.$refs.searchInput as QInput | undefined)?.focus();
-    },
   },
 });
 </script>
