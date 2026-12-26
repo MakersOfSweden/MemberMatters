@@ -105,6 +105,14 @@ However, as noted below, currencies will use a hardcoded value set by a configur
   * "MEMBER_CAN_ENTER_ACCESS_CARD" - Allow members to enter their own RFID card number during signup. Set to `False`
     to require an admin to assign the card (members will see a "Contact Us" button instead). Only applies if
     "REQUIRE_ACCESS_CARD" is `True`.
+  * "RFID_NUMERIC_ONLY" - When `True`, RFID tags may only contain the digits 0-9. Turn this on if your door
+    controllers read tags as numbers (e.g. 26-bit Wiegand); leave it `False` for readers that report hex IDs. The
+    admin member profile editor and the signup access card step refuse other tags. Tags that got in another way
+    (set before the setting was turned on, or through the Django admin or a CSV import) are left out of the tag
+    lists sent to doors and interlocks, with a warning in the log that names the profile ids.
+  * "RFID_MAX_LENGTH" - The most characters an RFID tag may have, e.g. `8` for 26-bit Wiegand (together with
+    `RFID_NUMERIC_ONLY`) or `14` for 7-byte MIFARE UIDs in hex. Longer tags are refused and left out of syncs in
+    the same way. `0` (the default) means no limit beyond the database's 20 characters.
   * "COLLECT_VEHICLE_REGISTRATION_PLATE" - Allow the portal to collect vehicle registration plate number(s).
   * "SIGNUP_REQUIRE_PRIVACY_CONSENT" - When `True`, the signup page shows a checkbox that the user must tick before
     registering, confirming that they consent to their personal data being stored. Useful for GDPR / privacy-law

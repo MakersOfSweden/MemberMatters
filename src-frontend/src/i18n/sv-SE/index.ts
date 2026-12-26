@@ -216,6 +216,13 @@ export default {
     cannotBeEmpty: 'Detta fält kan inte vara tomt.',
     futureDate: 'Datum måste vara idag eller i framtiden.',
     tooMany: 'Max är {number}.',
+    rfidAlreadyInUse: 'Den här RFID-taggen är redan tilldelad {name}.',
+    rfidAlreadyInUseNoName:
+      'Den här RFID-taggen är redan tilldelad en annan medlem.',
+    rfidMustBeNumeric: 'En RFID-tagg får bara innehålla siffror (0-9).',
+    rfidTooLong: 'En RFID-tagg får vara högst {max} tecken lång.',
+    rfidNotSynced:
+      'Den här taggen uppfyller inte RFID-formatreglerna och skickas därför inte till passersystemets enheter.',
   },
   tableHeading: {
     id: 'ID',
@@ -727,6 +734,8 @@ export default {
       'Du har redan ett nyckelkort registrerat. Kontakta oss om det behöver bytas.',
     alreadyInUse:
       'Det nyckelkortet är redan registrerat på en annan medlem. Dubbelkolla numret eller kontakta oss om du tror det är ett misstag.',
+    mustBeNumeric: 'Ditt nyckelkortsnummer får bara innehålla siffror (0-9).',
+    tooLong: 'Ditt nyckelkortsnummer får vara högst {max} tecken långt.',
   },
   tiers: {
     disabledFeature:
