@@ -176,6 +176,7 @@ import SelectedTier from '@components/Billing/SelectedTier.vue';
 import SignupRequiredSteps from '@components/Billing/SignupRequiredSteps.vue';
 import MemberBucksManageBilling from 'components/MemberBucksManageBilling.vue';
 import MembershipStateBanner from '@components/MembershipStateBanner.vue';
+import { formatDate } from '@mixins/formatMixin';
 
 export default defineComponent({
   name: 'MembershipTierPage',
@@ -233,16 +234,18 @@ export default defineComponent({
     billingMethod() {
       return this?.profile?.financial?.billingMethod;
     },
+    // Blank until the subscription has loaded, not "Invalid Date".
     currentPeriodEnd() {
-      return new Date(this.subscriptionInfo?.currentPeriodEnd).toLocaleString(
-        'en-au'
-      );
+      const date = this.subscriptionInfo?.currentPeriodEnd;
+      return date ? formatDate(date) : '';
     },
     signupDate() {
-      return new Date(this.subscriptionInfo?.startDate).toLocaleString('en-au');
+      const date = this.subscriptionInfo?.startDate;
+      return date ? formatDate(date) : '';
     },
     cancelAtDate() {
-      return new Date(this.subscriptionInfo?.cancelAt).toLocaleString('en-au');
+      const date = this.subscriptionInfo?.cancelAt;
+      return date ? formatDate(date) : '';
     },
     paymentMethodLabel() {
       const method = this.profile?.financial?.billingMethod;

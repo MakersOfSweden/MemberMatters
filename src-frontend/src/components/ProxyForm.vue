@@ -207,7 +207,9 @@ export default {
         },
         meeting: {
           name: this.meeting.name ? this.meeting.name : '_______',
-          date: this.meeting.date ? this.meeting.date : '_______',
+          date: this.meeting.date
+            ? this.formatDate(this.meeting.date)
+            : '_______',
         },
         memberCity: this.memberCity ? this.memberCity : '_______',
       };

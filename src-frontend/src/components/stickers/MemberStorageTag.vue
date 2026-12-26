@@ -24,7 +24,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import QRCode from 'qrcode';
-import dayjs from 'dayjs';
+import dayjs from '../../utils/dayjs';
 import icons from '../../icons';
 
 export default {
@@ -61,7 +61,7 @@ export default {
       return icons;
     },
     date() {
-      return dayjs().format('DD/MM/YY');
+      return dayjs().format('ll');
     },
   },
 };
