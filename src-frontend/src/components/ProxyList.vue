@@ -34,6 +34,7 @@
 
     <template #top-right>
       <q-input
+        ref="searchInput"
         v-model="filter"
         outlined
         dense
@@ -115,11 +116,18 @@ import { mapActions, mapGetters } from 'vuex';
 import icons from '../icons';
 import formatMixin from '../mixins/formatMixin';
 import ProxyForm from './ProxyForm.vue';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'ProxyList',
   components: { ProxyForm },
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       filter: '',

@@ -409,6 +409,7 @@
             <div class="row">
               <q-input
                 v-if="$q.screen.xs"
+                ref="searchInput"
                 v-model="filter"
                 outlined
                 dense
@@ -435,6 +436,7 @@
 
           <template v-if="$q.screen.gt.xs" v-slot:top-right>
             <q-input
+              ref="searchInput"
               v-model="filter"
               outlined
               dense
@@ -473,8 +475,10 @@ import { mapGetters } from 'vuex';
 import { MemberBillingInfo } from 'types/member';
 import { MemberSubscription } from 'types/subscriptions';
 import type { IntegrityIssue } from 'types/billingIntegrity';
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { apiMessage, compareIssues } from '../../../utils/billingIntegrity';
+import type { QInput } from 'quasar';
+import { useCtrlF } from 'src/composables/search';
 
 export default defineComponent({
   name: 'MemberBillingTab',
@@ -486,6 +490,11 @@ export default defineComponent({
     },
   },
   emits: ['memberUpdated'],
+  setup() {
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       billing: null as MemberBillingInfo | null,

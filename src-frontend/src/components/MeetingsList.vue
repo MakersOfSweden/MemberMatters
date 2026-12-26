@@ -40,6 +40,7 @@
 
     <template v-slot:top-right>
       <q-input
+        ref="searchInput"
         v-model="filter"
         outlined
         dense
@@ -94,11 +95,18 @@ import MeetingsDetails from '@components/MeetingDetails.vue';
 import icons from '../icons';
 import formatMixin from '../mixins/formatMixin';
 import MeetingForm from './MeetingForm.vue';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'MeetingsList',
   components: { MeetingsDetails, MeetingForm },
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       filter: '',
