@@ -113,11 +113,9 @@ class TestTheNoobFunnel:
 class TestAccountOnly:
     """Profile.set_account_only — the offboarding transition.
 
-    Downgrades a member to an account with no site access. Unlike activate()
-    and deactivate(), it writes with a bare save() rather than
-    save(update_fields=[...]), so it persists every field on the in-memory
-    instance — pinned below because those two are explicit that update_fields
-    is what stops a stale `self` reverting concurrent writes.
+    Downgrades a member to an account with no site access. Like activate() and
+    deactivate(), it writes only `state`, so a stale `self` can't revert
+    concurrent writes to the rest of the row.
     """
 
     @only()
@@ -130,14 +128,14 @@ class TestAccountOnly:
         assert profile.state == "accountonly"
 
     @only()
-    def test_it_writes_the_whole_instance_not_just_the_state(self):
+    def test_it_writes_the_state_not_the_whole_instance(self):
         profile = ProfileFactory(active=True)
         profile.first_name = "Renamed"  # unsaved, unrelated to the transition
 
         profile.set_account_only()
 
         profile.refresh_from_db()
-        assert profile.first_name == "Renamed"
+        assert profile.first_name != "Renamed"
 
     @only()
     def test_the_member_is_reported_as_account_only_afterwards(self):

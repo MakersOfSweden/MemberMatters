@@ -587,8 +587,6 @@ class Doors(APIView):
                 else:
                     member.profile.doors.remove(door)
 
-                member.profile.save()
-
         if (
             all_members_added
             or all_members_removed
@@ -708,8 +706,6 @@ class Interlocks(APIView):
                     member.profile.interlocks.add(interlock)
                 else:
                     member.profile.interlocks.remove(interlock)
-
-                member.profile.save()
 
         if (
             all_members_added
@@ -990,6 +986,28 @@ class RFIDInUse(APIView):
         return Response({"inUse": True, "usedBy": _rfid_holder_name(holder)})
 
 
+class MemberEmailExport(APIView):
+    """
+    post: Opt a member out of, or back in to, the admin email export.
+
+    Body: {"excludeFromEmailExport": true|false}. Only that flag is written,
+    so the toggle neither needs nor saves the rest of the profile form.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def post(self, request, member_id):
+        member = get_object_or_404(User, id=member_id)
+        exclude = request.data.get("excludeFromEmailExport")
+        if not isinstance(exclude, bool):
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+        member.profile.exclude_from_email_export = exclude
+        member.profile.save(update_fields=["exclude_from_email_export"])
+
+        return Response({"success": True})
+
+
 class MemberProfile(APIView):
     """
     put: This method updates a member's profile.
@@ -1075,12 +1093,20 @@ class MemberProfile(APIView):
         member.profile.phone = phone
         member.profile.screen_name = screen_name
         member.profile.vehicle_registration_plate = body.get("vehicleRegistrationPlate")
-        member.profile.exclude_from_email_export = body.get("excludeFromEmailExport")
 
         try:
             with transaction.atomic():
                 member.save()
-                member.profile.save()
+                member.profile.save(
+                    update_fields=[
+                        "first_name",
+                        "last_name",
+                        "rfid",
+                        "phone",
+                        "screen_name",
+                        "vehicle_registration_plate",
+                    ]
+                )
         except IntegrityError:
             if (
                 email

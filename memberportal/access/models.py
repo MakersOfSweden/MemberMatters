@@ -365,8 +365,7 @@ class Doors(ExportModelOperationsMixin("door"), AccessControlledDevice):
             user=user_object, door=self, success=success is True
         )
         profile = user_object.profile
-        profile.last_seen = timezone.now()
-        profile.save()
+        profile.update_last_seen()
 
         if success is True:
             metrics.device_access_successes_total.labels(
@@ -452,8 +451,7 @@ class Interlock(ExportModelOperationsMixin("interlock"), AccessControlledDevice)
         logger.debug("Logging access for {}".format(self.name))
 
         profile = user.profile
-        profile.last_seen = timezone.now()
-        profile.save()
+        profile.update_last_seen()
 
         if self.post_to_discord:
             post_interlock_swipe_to_discord(
