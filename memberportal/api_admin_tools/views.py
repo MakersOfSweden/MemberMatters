@@ -586,8 +586,6 @@ class Doors(APIView):
                 else:
                     member.profile.doors.remove(door)
 
-                member.profile.save()
-
         if (
             all_members_added
             or all_members_removed
@@ -707,8 +705,6 @@ class Interlocks(APIView):
                     member.profile.interlocks.add(interlock)
                 else:
                     member.profile.interlocks.remove(interlock)
-
-                member.profile.save()
 
         if (
             all_members_added
@@ -981,7 +977,17 @@ class MemberProfile(APIView):
         try:
             with transaction.atomic():
                 member.save()
-                member.profile.save()
+                member.profile.save(
+                    update_fields=[
+                        "first_name",
+                        "last_name",
+                        "rfid",
+                        "phone",
+                        "screen_name",
+                        "vehicle_registration_plate",
+                        "exclude_from_email_export",
+                    ]
+                )
         except IntegrityError:
             if (
                 email

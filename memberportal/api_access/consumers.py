@@ -610,7 +610,7 @@ class MemberbucksConsumer(AccessDeviceConsumer):
                 transaction.save()
 
                 profile.last_memberbucks_purchase = timezone.now()
-                profile.save()
+                profile.save(update_fields=["last_memberbucks_purchase"])
                 profile.refresh_from_db()
 
                 subject = (

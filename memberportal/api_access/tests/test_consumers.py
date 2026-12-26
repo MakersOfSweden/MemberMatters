@@ -34,6 +34,7 @@ from memberbucks.models import MemberBucks
 from membermatters.asgi import application
 from profile.models import EventLog
 from tests.factories import DoorFactory, InterlockFactory, ProfileFactory
+from tests.helpers import assert_webhook_write_survives
 
 # The consumers do their database work through database_sync_to_async, outside
 # the test's own transaction, so the rows they read and write have to be real.
@@ -366,3 +367,31 @@ def test_a_memberbucks_device_debits_a_member(api_key, outbox):
     assert member.memberbucks_balance == 8
     assert MemberBucks.objects.filter(user=member.user, amount=-2).count() == 1
     assert len(outbox) == 2  # the purchase and the refused debit
+
+
+def test_a_memberbucks_debit_keeps_a_webhook_write_made_mid_payment(api_key):
+    device = MemberbucksDevice.objects.create(
+        name="Vending machine", serial_number="vending-1", authorised=True
+    )
+    an_hour_ago = timezone.now() - timedelta(hours=1)
+    member = ProfileFactory(
+        active=True, with_rfid=True, last_memberbucks_purchase=an_hour_ago
+    )
+    MemberBucks.objects.create(
+        user=member.user, amount=10, transaction_type="cash", description="Top up"
+    )
+
+    async def scenario():
+        communicator = await open_session("memberbucks", device, api_key)
+        reply = await send(
+            communicator, {"command": "debit", "card_id": member.rfid, "amount": 2}
+        )
+        assert reply["success"] is True
+        await communicator.disconnect(timeout=WAIT)
+
+    with assert_webhook_write_survives(member):
+        run(scenario)
+
+    member.refresh_from_db()
+    assert member.memberbucks_balance == 8
+    assert member.last_memberbucks_purchase > an_hour_ago

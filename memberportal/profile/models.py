@@ -571,7 +571,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     def generate_digital_id_token(self):
         self.digital_id_token = uuid.uuid4()
         self.digital_id_token_expire = timezone.now() + timedelta(minutes=10)
-        self.save()
+        self.save(update_fields=["digital_id_token", "digital_id_token_expire"])
 
         return self.digital_id_token
 
@@ -1025,7 +1025,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
 
     def set_account_only(self):
         self.state = "accountonly"
-        self.save()
+        self.save(update_fields=["state"])
 
     def email_profile_to(self, to_email: str):
         message = (
