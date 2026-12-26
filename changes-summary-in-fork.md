@@ -155,6 +155,9 @@
 - **Account/auth hardening**: unique `screen_name` constraint, case-insensitive
   email, atomic user writes, throttling on Register/ResetPassword, atomic
   verify-email token, `ENABLE_REGISTRATION` kill-switch.
+- **Password change runs the password validators**: like signup and reset, a
+  new password goes through `AUTH_PASSWORD_VALIDATORS`, and the form lists the
+  rules a rejected one breaks, with the same error keys as signup.
 - **Configurability**: new toggles to hide/disable features — recent-swipes page,
   last-seen page, report-issue card, member email/basic-detail editing, optional
   screen name, member-entered access cards.

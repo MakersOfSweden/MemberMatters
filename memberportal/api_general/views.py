@@ -638,6 +638,17 @@ class ApiPassword(APIView):
         new = body.get("new")
 
         if user.check_password(current):
+            # Checked only after the current password, so the rules aren't
+            # disclosed to someone who doesn't know it. A missing or
+            # non-string password would otherwise crash the validators, or
+            # (with none configured) set an unusable password.
+            if not isinstance(new, str) or not new:
+                errors = ["error.fieldRequired"]
+            else:
+                errors = password_error_keys(new, user)
+            if errors:
+                return Response({"new": errors}, status=status.HTTP_400_BAD_REQUEST)
+
             user.set_password(new)
             user.save()
 
@@ -815,6 +826,28 @@ PASSWORD_VALIDATION_ERROR_KEYS = {
     "password_compromised": "error.passwordCompromised",
 }
 
+
+def password_error_keys(password, user):
+    """Run AUTH_PASSWORD_VALIDATORS on a password `user` wants to set.
+
+    Returns the i18n key of each rule it breaks (see
+    PASSWORD_VALIDATION_ERROR_KEYS), de-duplicated and in validator order, or
+    an empty list if the password is acceptable. Unsaved users are fine: the
+    similarity validator only reads attributes off `user`.
+    """
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as e:
+        # De-duped: two unmapped codes both fall back to the same key.
+        return list(
+            dict.fromkeys(
+                PASSWORD_VALIDATION_ERROR_KEYS.get(err.code, "error.passwordInvalid")
+                for err in e.error_list
+            )
+        )
+    return []
+
+
 REQUIRE_MOBILE = True  # TODO: migrate to a constance flag
 
 
@@ -940,19 +973,8 @@ class RegisterSerializer(serializers.Serializer):
         pseudo_user = User(email=attrs["email"])
         pseudo_user.first_name = attrs["firstName"]
         pseudo_user.last_name = attrs["lastName"]
-        try:
-            validate_password(attrs["password"], user=pseudo_user)
-        except DjangoValidationError as e:
-            # Map each validator's error code to an i18n key, de-duped
-            # (a pwned + common password trips two validators).
-            keys = list(
-                dict.fromkeys(
-                    PASSWORD_VALIDATION_ERROR_KEYS.get(
-                        err.code, "error.passwordInvalid"
-                    )
-                    for err in e.error_list
-                )
-            )
+        keys = password_error_keys(attrs["password"], pseudo_user)
+        if keys:
             raise serializers.ValidationError({"password": keys})
 
         return attrs
