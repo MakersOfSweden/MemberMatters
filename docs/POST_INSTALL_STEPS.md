@@ -4,11 +4,11 @@ Once you have completed the [Getting Started](/docs/GETTING_STARTED.md) instruct
 ## Postmark
 The first step is to set up a [Postmark](https://www.postmarkapp.com) account to enable the sending of emails.  Postmark has a free trial (100 emails/mth) which should be more than enough for testing, however we recommend upgrading to a paid tier before use in production.
 
-Currently, a valid Postmark API token is required for MemberMatters to function correctly. Emails are sent on various tasks like sign ups, MemberBucks actions etc. You will receive errors if you try to use these functions without a correctly configured Postmark API key. 
+Currently, a valid Postmark API token is required for MemberMatters to function correctly, unless you send email through your own SMTP server instead (see [Email Delivery](#email-delivery)). Emails are sent on various tasks like sign ups, MemberBucks actions etc. You will receive errors if you try to use these functions without a correctly configured Postmark API key.
 
 Initially when Postmark account is created in "test mode" you can only send emails to the same domain as your Member Matters domain. This domain limitation may create problems if your test account emails use a different domain.  You can add the ability to send from a specific domain to an arbitrary domains by adding a domain "sender signature" in the Postmark account.  Errors in Member Matters caused by Postmark misconfiguration can present themselves as "Sorry, we're having trouble performing that action. Please try again later." or other ambiguous messages.  Check the [Django logs](#logs) for more details on the cause of an error.
 
-Aftert creating the [Postmark](https://www.postmarkapp.com) account see the section [Postmark (Email) Integration](#postmark-email-integration) to set the Postmark "Server API token" in the Member Matters configuration.
+Aftert creating the [Postmark](https://www.postmarkapp.com) account see the section [Email Delivery](#email-delivery) to set the Postmark "Server API token" in the Member Matters configuration.
 
 ## Logs
 The default settings for the Django logs are configured in the Docker *container* in the file /usr/src/app/memberportal/membermatters/settings.py (if you installed as suggested by the  [Getting Started](/docs/GETTING_STARTED.md) instructions). The distributed settings.py places the logs in /usr/src/logs/django.log.  If you run into problems these logs are a good first place to look.
@@ -61,7 +61,7 @@ On this page you'll see a variety of settings. You should customise these settin
 
 A summary of the settings is available below. Most settings have a more detailed description and an example of the format required on the settings page itself.
 
-> NOTE: You *must* configure the POSTMARK_API_KEY setting or else you will have problems processing new signups.
+> NOTE: You *must* configure the POSTMARK_API_KEY setting, or choose SMTP and configure its settings, or else you will have problems processing new signups.
 
 ### Locale / Language Configuration
 MemberMatters has out of the box support for different locales (a combination of language and number/currency/date 
@@ -156,8 +156,16 @@ Some things to know before you turn this on:
 ### Canvas Integration
   * "CANVAS_API_TOKEN" - the API token for the Canvas LMS integration.
 
-### Postmark (Email) Integration
-* "POSTMARK_API_KEY" - the "Server API token" from your [Postmark](#postmark) account. NOTE: required for basic MemberMatters functionality.
+### Email Delivery
+MemberMatters sends email through [Postmark](#postmark) by default, or through any SMTP server, such as your email provider's. The settings page shows only the settings of the service you choose.
+* "EMAIL_SERVICE" - "Postmark" (the default) or "SMTP".
+* "POSTMARK_API_KEY" - the "Server API token" from your [Postmark](#postmark) account. NOTE: required for basic MemberMatters functionality when sending through Postmark.
+* "SMTP_HOST" and "SMTP_PORT" - the SMTP server and port, usually 587 with TLS or 465 with SSL. With no server set, email is not sent, as with no Postmark key.
+* "SMTP_USERNAME" and "SMTP_PASSWORD" - the login for the SMTP server. Leave the user blank if the server needs no login.
+* "SMTP_USE_TLS" - use TLS (STARTTLS), usually on port 587.
+* "SMTP_USE_SSL" - use implicit SSL, usually on port 465. When it is on, "SMTP_USE_TLS" is not used.
+
+Email is sent while the member's request waits, so if the email service stops answering, that request waits and then fails: each step of talking to Postmark or the SMTP server, such as connecting or sending, gives up after 30 seconds. The error is in the [Django logs](#logs), and in the member's event log when the email was to a member.
 
 ### Twilio (SMS) Integration
 * `SMS_ENABLE` - Enables sending of SMS messages on some events. See below for a current list of events.
@@ -180,7 +188,7 @@ You cannot currently enable specific events, you either get "all or nothing".
 ### Contact Information
   * "EMAIL_SYSADMIN" - email address used for sysadmin related notifications.
   * "EMAIL_ADMIN" - email address used for general notifcations.
-  * "EMAIL_DEFAULT_FROM" - default "from" address that emails from MM will be sent as. NOTE: must be authenticated / approved in Postmark to use.
+  * "EMAIL_DEFAULT_FROM" - default "from" address that emails from MM will be sent as. NOTE: must be authenticated / approved in Postmark to use, or accepted as a sender by your SMTP server.
   * "SITE_MAIL_ADDRESS" - the physical address of the organisation for inclusion in the email footer to comply with anti spam requirements.
 
 ### Discourse SSO Protocol
