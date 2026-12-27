@@ -187,6 +187,21 @@ class TestResetPassword:
             "The password is too similar to the email address."
         ]
 
+    @pytest.mark.parametrize("field", ["first_name", "last_name"])
+    def test_the_new_password_is_compared_with_the_members_name(
+        self, api_client, member, token, field
+    ):
+        # As at signup and on a password change.
+        setattr(member, field, "Featherstonehaugh")
+        member.save(update_fields=[field])
+
+        response = self.reset(api_client, token, "Featherstonehaugh1")
+
+        assert response.status_code == 400
+        assert response.data["success"] is False
+        member.user.refresh_from_db()
+        assert member.user.check_password(PASSWORD)
+
 
 @pytest.mark.override_config(ENABLE_CAPTCHA=False, ENABLE_REGISTRATION=True)
 class TestRegisterPassword:

@@ -427,7 +427,7 @@ class ResetPassword(APIView):
                         and now < user.password_reset_expire
                     ):
                         try:
-                            validate_password(password, user=user)
+                            validate_new_password(password, user)
                         except DjangoValidationError as e:
                             return Response(
                                 {"success": False, "errors": list(e.messages)},
