@@ -1,12 +1,18 @@
-"""Django's password validators (AUTH_PASSWORD_VALIDATORS) on the two places a
-member picks a password through the API: signing up and changing it.
+"""Django's password validators (AUTH_PASSWORD_VALIDATORS) on the places a
+member picks a password through the API: signing up, resetting it and
+changing it.
 
-Both answer a rejected password the same way: a 400 whose body maps the field
-to a list of i18n keys, one per broken rule, that the frontend translates.
+Signup and change answer a rejected password the same way: a 400 whose body
+maps the field to a list of i18n keys, one per broken rule, that the frontend
+translates. Reset answers with the validators' own messages.
 """
+
+import datetime
+import uuid
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from api_general.views import password_error_keys
 from tests.factories import UserFactory
@@ -126,6 +132,60 @@ class TestChangePassword:
         response = self.change(authed_client, "not-my-password", "password")
 
         assert response.status_code == 403
+
+
+class TestResetPassword:
+    URL = "/api/password/reset/"
+
+    @pytest.fixture(autouse=True)
+    def _throttle_rates(self, enable_throttling):
+        # ResetPassword is a scoped view, and a scoped view can't run without
+        # its rate.
+        pass
+
+    @pytest.fixture
+    def token(self, member):
+        user = member.user
+        user.password_reset_key = uuid.uuid4()
+        user.password_reset_expire = timezone.now() + datetime.timedelta(hours=1)
+        user.save(update_fields=["password_reset_key", "password_reset_expire"])
+        return str(user.password_reset_key)
+
+    def reset(self, client, token, password):
+        return client.post(
+            self.URL, {"token": token, "password": password}, format="json"
+        )
+
+    def test_it_sets_the_new_password(self, api_client, member, token):
+        response = self.reset(api_client, token, STRONG)
+
+        assert response.status_code == 200
+        assert response.data == {"success": True}
+        member.user.refresh_from_db()
+        assert member.user.check_password(STRONG)
+
+    def test_a_weak_password_is_refused_with_its_messages(
+        self, api_client, member, token
+    ):
+        response = self.reset(api_client, token, "password")
+
+        assert response.status_code == 400
+        assert response.data == {
+            "success": False,
+            "errors": ["This password is too common."],
+        }
+        member.user.refresh_from_db()
+        assert member.user.check_password(PASSWORD)
+
+    def test_the_new_password_is_compared_with_the_members_email(
+        self, api_client, token
+    ):
+        response = self.reset(api_client, token, "member-example-com")
+
+        assert response.status_code == 400
+        assert response.data["errors"] == [
+            "The password is too similar to the email address."
+        ]
 
 
 @pytest.mark.override_config(ENABLE_CAPTCHA=False, ENABLE_REGISTRATION=True)
