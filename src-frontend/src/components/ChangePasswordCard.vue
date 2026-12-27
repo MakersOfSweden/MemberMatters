@@ -11,7 +11,7 @@
           autofocus
           filled
           type="password"
-          label="Current password"
+          :label="$t('changePasswordCard.currentPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
@@ -22,7 +22,7 @@
           v-model="newPassword"
           filled
           type="password"
-          label="New password"
+          :label="$t('changePasswordCard.newPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
@@ -33,7 +33,7 @@
           v-model="newPassword2"
           filled
           type="password"
-          label="Confirm new password"
+          :label="$t('changePasswordCard.confirmNewPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
