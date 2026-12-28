@@ -1,8 +1,9 @@
 """Copying a profile edit to the member's Stripe customer.
 
 A detail is only changed in Stripe where Stripe still has what the portal had
-before the edit. One that differs was changed in Stripe some other way: it is
-left alone, logged on the member and emailed to the admin.
+before the edit. One that already has the new value needs nothing. Any other
+was changed in Stripe some other way: it is left alone, logged on the member
+and emailed to the admin.
 """
 
 import pytest
@@ -146,6 +147,21 @@ def test_nothing_is_modified_when_every_detail_differs(
     assert len(drift_emails(outbox)) == 1
 
 
+def test_a_detail_already_changed_in_stripe_to_match_is_not_reported(
+    stripe_api, customer, save, outbox, profile
+):
+    # An admin corrected Stripe first, then the portal.
+    customer["phone"] = "+61417000002"
+
+    save(phone="+61417000002")
+
+    assert modified(stripe_api) == []
+    assert drift_emails(outbox) == []
+    assert not UserEventLog.objects.filter(
+        user=profile.user, description__contains="the Stripe customer"
+    ).exists()
+
+
 def test_the_email_is_compared_ignoring_case(stripe_api, customer, save, profile):
     customer["email"] = profile.user.email.upper()
 
@@ -229,6 +245,18 @@ def test_a_member_without_a_stripe_customer_is_left_out(
         )
 
     assert stripe_api.calls == []
+
+
+def test_a_customer_created_while_the_edit_was_being_saved_is_updated(
+    stripe_api, customer, save, profile
+):
+    # The edit's request loaded the profile before the customer existed.
+    # `profile` is that instance: the API client is signed in as its user.
+    profile.stripe_customer_id = None
+
+    save(firstName="Ada")
+
+    assert modified(stripe_api) == [{"name": "Ada Member"}]
 
 
 def test_a_deleted_customer_is_left_alone(stripe_api, customer, save):

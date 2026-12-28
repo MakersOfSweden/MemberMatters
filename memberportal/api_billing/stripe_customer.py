@@ -93,9 +93,9 @@ def update_stripe_customer_on_commit(profile, changed):
 
     `changed` is what save_profile_changes() returned. A detail is only
     updated where Stripe still has the value the portal had before the edit.
-    One that differs was changed in Stripe some other way, so it is left
-    alone, logged on the member and emailed to the admin. Hidden fields are
-    never sent.
+    One that already has the new value needs nothing. Any other was changed in
+    Stripe some other way, so it is left alone, logged on the member and
+    emailed to the admin. Hidden fields are never sent.
     """
     keys = [
         key
@@ -103,22 +103,32 @@ def update_stripe_customer_on_commit(profile, changed):
         if any(field in changed for field in fields)
         and all(field_mode(field) != HIDDEN for field in fields)
     ]
-    if not keys or not profile.stripe_customer_id:
+    if not keys:
         return
 
     new = stored_values(profile)
     old = {**new, **{key: before for key, (before, _after) in changed.items()}}
-    user = profile.user
-    customer_id = profile.stripe_customer_id
 
-    transaction.on_commit(lambda: _update_customer(user, customer_id, keys, old, new))
+    transaction.on_commit(lambda: _update_customer(profile, keys, old, new))
 
 
-def _update_customer(user, customer_id, keys, old, new):
+def _update_customer(profile, keys, old, new):
     if not config.ENABLE_STRIPE or not config.STRIPE_SECRET_KEY:
         return
     stripe.api_key = config.STRIPE_SECRET_KEY
 
+    # Read again: the customer may have been created, with the details from
+    # before the edit, after `profile` was loaded.
+    customer_id = (
+        type(profile)
+        .objects.filter(pk=profile.pk)
+        .values_list("stripe_customer_id", flat=True)
+        .first()
+    )
+    if not customer_id:
+        return
+
+    user = profile.user
     drifted = []
     try:
         customer = stripe.Customer.retrieve(customer_id)
@@ -128,12 +138,11 @@ def _update_customer(user, customer_id, keys, old, new):
         updates = {}
         for key in keys:
             in_stripe = customer.get(key)
-            if _comparable(key, in_stripe) == _comparable(key, _stripe_value(key, old)):
-                updates[key] = _to_stripe(key, _stripe_value(key, new))
-            else:
-                drifted.append(
-                    (key, in_stripe, _stripe_value(key, old), _stripe_value(key, new))
-                )
+            before, after = _stripe_value(key, old), _stripe_value(key, new)
+            if _comparable(key, in_stripe) == _comparable(key, before):
+                updates[key] = _to_stripe(key, after)
+            elif _comparable(key, in_stripe) != _comparable(key, after):
+                drifted.append((key, in_stripe, before, after))
 
         if updates:
             stripe.Customer.modify(customer_id, **updates)
