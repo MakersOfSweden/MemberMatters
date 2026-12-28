@@ -31,7 +31,10 @@ from access import models
 from access.models import DoorLog, InterlockLog
 from api_general.models import DashboardCard
 from api_billing.stripe_customer import update_stripe_customer_on_commit
-from api_billing.stripe_utils import invoice_subscription_id
+from api_billing.stripe_utils import (
+    invoice_subscription_id,
+    subscription_period_end,
+)
 from api_billing.views import (
     ensure_stripe_customer,
     _email_admin_cancel_failed,
@@ -57,6 +60,7 @@ from profile.profile_changes import (
     save_profile_changes,
 )
 from profile.profile_fields import HIDDEN, field_mode, setting_modes
+from profile.rfid import rfid_format_error, rfid_format_rules
 from services.sanitize import clean_html
 from services import sms
 from services.emails import send_email_to_admin
@@ -247,7 +251,7 @@ class MemberCancelMembership(StripeAPIView):
                     locked.stripe_subscription_id,
                     cancel_at_period_end=True,
                 )
-            except stripe.error.StripeError as e:
+            except stripe.StripeError as e:
                 capture_exception(e)
                 failed = True
             else:
@@ -329,12 +333,12 @@ class MemberCancelMembership(StripeAPIView):
             period_end_dt = None
             try:
                 stripe_sub = stripe.Subscription.retrieve(subscription_id)
-                period_end_ts = getattr(stripe_sub, "current_period_end", None)
+                period_end_ts = subscription_period_end(stripe_sub)
                 if period_end_ts:
                     period_end_dt = datetime.fromtimestamp(
                         period_end_ts, tz=dt_timezone.utc
                     )
-            except stripe.error.StripeError as e:
+            except stripe.StripeError as e:
                 capture_exception(e)
 
             locked.membership_plan = None
@@ -410,12 +414,12 @@ class MemberCancelMembership(StripeAPIView):
                         for invoice in open_invoices.auto_paging_iter():
                             try:
                                 stripe.Invoice.void_invoice(invoice.id)
-                            except stripe.error.StripeError as e:
+                            except stripe.StripeError as e:
                                 capture_exception(e)
                         stripe.Subscription.delete(
                             subscription_id, invoice_now=False, prorate=False
                         )
-                    except stripe.error.StripeError as e:
+                    except stripe.StripeError as e:
                         capture_exception(e)
                         user.log_event(
                             f"Failed to delete subscription {subscription_id} "
@@ -590,8 +594,6 @@ class Doors(APIView):
                 else:
                     member.profile.doors.remove(door)
 
-                member.profile.save()
-
         if (
             all_members_added
             or all_members_removed
@@ -711,8 +713,6 @@ class Interlocks(APIView):
                     member.profile.interlocks.add(interlock)
                 else:
                     member.profile.interlocks.remove(interlock)
-
-                member.profile.save()
 
         if (
             all_members_added
@@ -929,6 +929,80 @@ class MemberEnsureStripeCustomer(StripeAPIView):
             )
 
 
+def _rfid_holder(rfid, exclude_user_id):
+    """The profile holding `rfid`, other than the given user's, or None."""
+    return Profile.objects.filter(rfid=rfid).exclude(user_id=exclude_user_id).first()
+
+
+def _rfid_holder_name(profile):
+    """The holder's display name, or None if they have no name set.
+
+    get_full_name() is `first_name + " " + last_name`, so a member with
+    neither comes back as a lone space rather than empty.
+    """
+    return profile.get_full_name().strip() or None
+
+
+def _rfid_conflict_response(holder):
+    """The 409 for a tag already held by `holder`, or by someone who has since
+    given it up if `holder` is None.
+
+    Names the holder so an admin can go and find them. These are admin-only
+    views, so the name is not a disclosure; the member-facing equivalent in
+    api_billing.AssignAccessCard deliberately stays anonymous.
+    """
+    name = _rfid_holder_name(holder) if holder is not None else None
+    if name is None:
+        return Response(
+            {"message": "validation.rfidAlreadyInUseNoName"},
+            status=status.HTTP_409_CONFLICT,
+        )
+    return Response(
+        {"message": "validation.rfidAlreadyInUse", "usedBy": name},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+class RFIDInUse(APIView):
+    """
+    post: Whether an RFID tag is already held by a member, and by whom.
+
+    Body: {"rfid": str, "excludeMemberId": int (optional)}. excludeMemberId
+    leaves out the member being edited, so their own tag doesn't read as a
+    collision. A POST so the tag, a door credential, stays out of URLs and
+    access logs.
+    """
+
+    permission_classes = (permissions.IsAdminUser,)
+
+    def post(self, request):
+        rfid = request.data.get("rfid") or ""
+        exclude_member_id = request.data.get("excludeMemberId")
+
+        if isinstance(exclude_member_id, str) and exclude_member_id.isdecimal():
+            exclude_member_id = int(exclude_member_id)
+        if not isinstance(rfid, str) or not (
+            exclude_member_id is None
+            or (
+                isinstance(exclude_member_id, int)
+                and not isinstance(exclude_member_id, bool)
+            )
+        ):
+            return Response(
+                {"message": "error.requestFailed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rfid = rfid.strip()
+        holder = _rfid_holder(rfid, exclude_member_id) if rfid else None
+        if holder is None:
+            return Response({"inUse": False})
+
+        # usedBy is None for a nameless holder; the client then shows the
+        # nameless message rather than "assigned to ."
+        return Response({"inUse": True, "usedBy": _rfid_holder_name(holder)})
+
+
 class MemberEmailExport(APIView):
     """
     post: Opt a member out of, or back in to, the admin email export.
@@ -966,15 +1040,31 @@ class MemberProfile(APIView):
         # in profile/profile_fields.py. It is only changed when it is sent.
         rfid = (body.get("rfidCard") or "").strip() or None
         rfid_changed = "rfidCard" in body and member.profile.rfid != rfid
-        if (
-            rfid_changed
-            and rfid
-            and Profile.objects.filter(rfid=rfid).exclude(pk=member.profile.pk).exists()
-        ):
+
+        # Only a changed tag is checked, so a member holding a tag from
+        # before the RFID format rules were turned on can still be edited.
+        rfid_rules = rfid_format_rules()
+        rfid_error = (
+            rfid_format_error(rfid, rfid_rules) if rfid_changed and rfid else None
+        )
+        if rfid_error == "not_numeric":
             return Response(
-                {"message": "accessCard.alreadyInUse"},
-                status=status.HTTP_409_CONFLICT,
+                {"message": "validation.rfidMustBeNumeric"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+        if rfid_error == "too_long":
+            return Response(
+                {
+                    "message": "validation.rfidTooLong",
+                    "maxLength": rfid_rules[1],
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if rfid_changed and rfid:
+            holder = _rfid_holder(rfid, member.id)
+            if holder is not None:
+                return _rfid_conflict_response(holder)
 
         try:
             with transaction.atomic():
@@ -993,12 +1083,9 @@ class MemberProfile(APIView):
                 {"message": conflict.message}, status=status.HTTP_409_CONFLICT
             )
         except IntegrityError:
-            # The profile fields handle their own races, so only the access
-            # card can be taken between the check above and the write.
-            return Response(
-                {"message": "accessCard.alreadyInUse"},
-                status=status.HTTP_409_CONFLICT,
-            )
+            # The profile fields handle their own races, so another request
+            # committed the same tag between the check above and this save.
+            return _rfid_conflict_response(_rfid_holder(rfid, member.id))
 
         if rfid_changed:
             for door in member.profile.doors.all():
@@ -1061,7 +1148,7 @@ class ManageMembershipTier(StripeAPIView):
 
             return Response(self.get_tier(tier))
 
-        except stripe.error.AuthenticationError:
+        except stripe.AuthenticationError:
             return Response(
                 {"success": False, "message": "error.stripeNotConfigured"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -1245,7 +1332,7 @@ class MemberSubscriptionInfo(StripeAPIView):
                     # expand so invoice-billed members get a payable link
                     expand=["latest_invoice"],
                 )
-            except stripe.error.StripeError as e:
+            except stripe.StripeError as e:
                 capture_exception(e)
                 result["subscriptionUnavailable"] = True
                 return Response(result)
@@ -1257,7 +1344,7 @@ class MemberSubscriptionInfo(StripeAPIView):
             result["subscription"] = {
                 "status": member.profile.subscription_status,
                 "billingCycleAnchor": from_unix(s.billing_cycle_anchor),
-                "currentPeriodEnd": from_unix(s.current_period_end),
+                "currentPeriodEnd": from_unix(subscription_period_end(s)),
                 "cancelAt": from_unix(s.cancel_at),
                 "cancelAtPeriodEnd": s.cancel_at_period_end,
                 "startDate": from_unix(s.start_date),
@@ -1436,7 +1523,7 @@ class PendingInvoices(StripeAPIView):
                     status="open", collection_method="send_invoice", limit=100
                 ).auto_paging_iter()
             )
-        except stripe.error.StripeError as e:
+        except stripe.StripeError as e:
             capture_exception(e)
             return Response(
                 {"success": False, "message": "Failed to load invoices from Stripe."},
@@ -1486,7 +1573,7 @@ class MarkInvoicePaid(StripeAPIView):
 
         try:
             invoice = stripe.Invoice.retrieve(invoice_id)
-        except stripe.error.StripeError as e:
+        except stripe.StripeError as e:
             capture_exception(e)
             return Response(
                 {
@@ -1518,7 +1605,7 @@ class MarkInvoicePaid(StripeAPIView):
 
         try:
             stripe.Invoice.pay(invoice_id, paid_out_of_band=True)
-        except stripe.error.StripeError as e:
+        except stripe.StripeError as e:
             capture_exception(e)
             return Response(
                 {
@@ -1539,7 +1626,7 @@ class MarkInvoicePaid(StripeAPIView):
                         "marked_paid_comment": comment[:500],
                     },
                 )
-            except stripe.error.StripeError as e:
+            except stripe.StripeError as e:
                 capture_exception(e)
                 request.user.log_event(
                     f"Failed to attach audit comment to Stripe invoice "

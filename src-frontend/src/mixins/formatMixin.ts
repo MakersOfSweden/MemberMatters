@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import dayjs from '../utils/dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -18,21 +18,24 @@ export function formatCsvList(list: Array<string>) {
 }
 
 // The API sends every date/time as an ISO 8601 UTC string
-// (e.g. "2026-09-24T08:15:00.000Z"); these render it in the viewer's timezone.
+// (e.g. "2026-09-24T08:15:00.000Z"); these render it in the viewer's timezone,
+// in the app's date locale (see src/utils/dayjs.ts).
 export type ApiDate = string | Date;
 
+// Short month name, e.g. "24 Sep 2026 10:15 AM" (en-AU), "24 sep 2026 10:15" (sv).
 export function formatDate(date: ApiDate, time = true) {
-  if (time) return dayjs(date).local().format('D MMM YYYY, h:mm a');
-  return dayjs(date).local().format('D MMM YYYY');
+  if (time) return dayjs(date).local().format('lll');
+  return dayjs(date).local().format('ll');
 }
 
 export function formatDay(date: ApiDate) {
-  return dayjs(date).local().format('D MMM YYYY');
+  return dayjs(date).local().format('ll');
 }
 
+// All numeric, e.g. "24/09/2026 10:15 AM" (en-AU), "2026-09-24 10:15" (sv).
 export function formatDateSimple(date: ApiDate, time = true) {
-  if (time) return dayjs(date).local().format('DD/MM/YYYY, h:mm a');
-  return dayjs(date).local().format('D/MMM/YYYY');
+  if (time) return dayjs(date).local().format('L LT');
+  return dayjs(date).local().format('L');
 }
 
 export function formatWhen(date: ApiDate) {

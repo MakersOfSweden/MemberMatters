@@ -140,7 +140,7 @@ def _update_customer(user, customer_id, keys, old, new):
             user.log_event(
                 f"Updated the Stripe customer's {', '.join(updates)}.", "stripe"
             )
-    except stripe.error.StripeError as e:
+    except stripe.StripeError as e:
         capture_exception(e)
         user.log_event("Error while updating the Stripe customer.", "stripe", str(e))
         return

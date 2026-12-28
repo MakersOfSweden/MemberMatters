@@ -242,7 +242,7 @@ def test_a_deleted_customer_is_left_alone(stripe_api, customer, save):
 def test_a_stripe_error_is_logged_and_the_edit_stands(
     stripe_api, customer, save, outbox, profile
 ):
-    stripe_api.raise_on["Customer.modify"] = stripe.error.APIConnectionError("down")
+    stripe_api.raise_on["Customer.modify"] = stripe.APIConnectionError("down")
 
     save(firstName="Ada")
 

@@ -2,6 +2,13 @@
 
 ## Billing / Stripe hardening & invoicing
 
+- **Stripe API versions**: requests use API version 2025-09-30.clover
+  (`STRIPE_API_VERSION`, stripe-python 14.4), and webhook events are only
+  accepted in the clover and dahlia releases (`STRIPE_WEBHOOK_API_MAJORS`).
+  Other versions are rejected with a 400, an error in the log and Sentry, and
+  an email to the admin. Existing installs must move their webhook endpoint to
+  a supported version first (docs/UPGRADING.md). New subscriptions are still
+  created in classic billing mode, which clover no longer defaults to.
 - New **"Pay by Invoice"** billing method (`ENABLE_INVOICE_BILLING`, due-days,
   notes) plus a **Pending Invoices** admin screen with mark-as-paid.
 - Extensive webhook hardening: idempotency, race/lock-contention fixes, scoping
@@ -14,6 +21,21 @@
   `customer.subscription.updated` webhook event). Untracked-subscription and
   locked-member payments alert an admin; billing emails reworded.
 
+## Billing integrity check
+
+- A nightly check compares every membership subscription with Stripe and
+  records each disagreement as an issue: subscriptions ended or changed in
+  Stripe without a webhook, live subscriptions no member tracks, plan prices
+  that differ from Stripe, and a missing or incomplete webhook endpoint. It
+  only reports; it never changes a member or anything in Stripe.
+- **Billing Integrity** admin screen with acknowledge, run now and filters; a
+  member's issues also show on their Billing tab, with a re-check button.
+- `EMAIL_ADMIN` gets new critical issues, a first-run summary, failure and
+  recovery notices and a weekly digest. New settings `BILLING_AUDIT_ENABLED`
+  and `BILLING_AUDIT_MAX_RPS` (5 requests a second by default). Installs
+  without Celery can run `manage.py check_stripe_drift` from cron, and
+  Prometheus gauges report staleness and open issues.
+
 ## Membership signup & lifecycle rework
 
 - New derived `signupStage` field on `/api/profile/`; frontend screens
@@ -24,6 +46,10 @@
   (`SIGNUP_REQUIRE_PRIVACY_CONSENT`, `TERMS_ACCEPTANCE_CARDS`, `terms_accepted_at`).
 - `FORCE_SIGNUP_COMPLETION` redirects unfinished members; new admin **Signup
   Progress** and **Signup Preview** screens.
+- Admin **Members** and **Signup Progress** are now two tabs of one page, with a
+  shared search, a list/card view toggle (remembered per device), CSV and
+  email-list export on both, and per-step filters on Signup Progress (e.g. copy
+  the emails of everyone who has paid but not been inducted).
 
 ## Admin ManageMember overhaul
 
@@ -165,9 +191,23 @@
 - **UX polish**: responsive dashboard/quick-card grids, mobile-friendly metrics
   charts, profile form switched from auto-save to explicit submit, per-route
   `allowedStates` route guards.
+- **RFID collisions name the holder**: giving a member a tag another member
+  already holds now tells the admin who holds it, as they type and on save,
+  instead of reporting a screen-name clash. Member-facing card entry stays
+  anonymous.
+- **RFID format rules**: optional `RFID_NUMERIC_ONLY` and `RFID_MAX_LENGTH`
+  (both off by default) refuse tags that door controllers can't parse, e.g.
+  26-bit Wiegand, in the admin profile editor and at signup. Tags that already
+  break them are left out of device syncs and logged, instead of breaking the
+  sync.
 - **Fuzzy admin member search**: accent/case/punctuation-insensitive,
   typo-tolerant, any word order, also matches member id and phone. Adds a clear
   button and Ctrl/Cmd+F shortcut; the members list now defaults to all states.
+- **Ctrl/Cmd+F on other list pages**: the shortcut now focuses the table
+  search on every list and admin page that has one (devices, tiers and plans,
+  a member's billing and log tabs, kiosks, last seen, recent swipes, meetings,
+  Member Bucks, proxies, signup progress), with the member list's rules. A
+  dialog over a list takes the shortcut while it is open.
 - **Skip Signup** on the plan page now asks for confirmation, stating that the
   person will not be a member.
 - **Route guard fix**: a failed profile fetch now redirects instead of hanging
@@ -181,6 +221,11 @@
   without a zone, server-local `%x %X` and Unix seconds. Fixes admin times off
   by the UTC offset, email verification links expiring early, and meetings
   moving on every edit.
+- **Dates in the viewer's language**: dates follow the app's language (the
+  browser's, when the app has a translation for it; otherwise en-AU, like the
+  text) instead of fixed en-AU patterns, so Swedish users see "24 sep 2026
+  10:15" and US users "Sep 24, 2026 10:15 AM". The dayjs locale for that
+  language is lazy-loaded at boot.
 - **Staff can't import or export users** in the Django admin any more. Before,
   they could download every member's email and RFID, and import a row giving
   themselves the admin flag; both now need the User model permissions, which in

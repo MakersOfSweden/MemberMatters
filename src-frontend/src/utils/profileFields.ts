@@ -145,3 +145,15 @@ export function canEdit(
   if (actor === 'member' && onlyAdminsEdit(mode)) return isBlank(stored);
   return true;
 }
+
+// Whether the admin member lists and their exports include the vehicle plate:
+// while it is collected, or while any listed member still has one stored.
+export function platesShown(
+  features: ProfileFieldFeatures | undefined,
+  members: { vehicleRegistrationPlate?: string | null }[]
+): boolean {
+  return (
+    fieldMode(features, 'vehicleRegistrationPlate') !== 'hidden' ||
+    members.some((member) => !isBlank(member.vehicleRegistrationPlate))
+  );
+}

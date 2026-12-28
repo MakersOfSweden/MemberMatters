@@ -9,6 +9,7 @@ import {
   fieldMode,
   isBlank,
   isShown,
+  platesShown,
   type FieldMode,
 } from './profileFields';
 
@@ -117,5 +118,26 @@ describe('canEdit', () => {
     expect(canEdit(mode, 'signup', stored)).toBe(signup);
     expect(canEdit(mode, 'member', stored)).toBe(member);
     expect(canEdit(mode, 'admin', stored)).toBe(admin);
+  });
+});
+
+describe('platesShown', () => {
+  const collected = { profileFields: { vehicleRegistrationPlate: 'optional' } };
+  const hidden = { profileFields: { vehicleRegistrationPlate: 'hidden' } };
+
+  it('is on while plates are collected', () => {
+    expect(platesShown(collected, [])).toBe(true);
+  });
+
+  it('is on while hidden only if a member still has one stored', () => {
+    expect(platesShown(hidden, [{ vehicleRegistrationPlate: null }])).toBe(
+      false
+    );
+    expect(
+      platesShown(hidden, [
+        { vehicleRegistrationPlate: '' },
+        { vehicleRegistrationPlate: 'ABC123' },
+      ])
+    ).toBe(true);
   });
 });

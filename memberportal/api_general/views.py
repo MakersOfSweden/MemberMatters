@@ -31,6 +31,7 @@ from profile.profile_fields import (
     field_mode,
     profile_fields_config,
 )
+from profile.rfid import rfid_format_rules
 
 from rest_framework import status, permissions, generics, serializers
 from rest_framework.response import Response
@@ -66,6 +67,7 @@ class GetConfig(APIView):
 
     def get(self, request):
         user_is_admin = request.user.is_authenticated and request.user.is_admin
+        rfid_numeric_only, rfid_max_length = rfid_format_rules()
         features = {
             "memberbucks_topup_options": json.loads(
                 config.STRIPE_MEMBERBUCKS_TOPUP_OPTIONS
@@ -95,6 +97,10 @@ class GetConfig(APIView):
                 "termsAcceptanceCards": _parse_terms_acceptance_cards(),
                 "defaultPhoneRegion": config.PROFILE_DEFAULT_PHONE_REGION,
                 "enableMembershipApplicationEmail": config.ENABLE_MEMBERSHIP_APPLICATION_USER_EMAIL,
+            },
+            "rfid": {
+                "numericOnly": rfid_numeric_only,
+                "maxLength": rfid_max_length,
             },
             # Each profile field's PROFILE_FIELD_* value, and the parts of an
             # address. See profile/profile_fields.py.

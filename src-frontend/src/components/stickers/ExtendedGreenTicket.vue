@@ -26,7 +26,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import QRCode from 'qrcode';
-import dayjs from 'dayjs';
+import dayjs from '../../utils/dayjs';
 import icons from '../../icons';
 
 export default {
@@ -72,13 +72,13 @@ export default {
     },
     dateApproved() {
       return this.date.length
-        ? dayjs(this.date).format('DD/MM/YY')
-        : dayjs().format('DD/MM/YY');
+        ? dayjs(this.date).format('ll')
+        : dayjs().format('ll');
     },
     dateExpires() {
       return this.date.length
-        ? dayjs(this.date).add(1, 'month').format('DD/MM/YY')
-        : dayjs().add(1, 'month').format('DD/MM/YY');
+        ? dayjs(this.date).add(1, 'month').format('ll')
+        : dayjs().add(1, 'month').format('ll');
     },
   },
 };

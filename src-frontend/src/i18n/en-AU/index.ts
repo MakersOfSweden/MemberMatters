@@ -29,6 +29,7 @@ export default {
     devices: 'Devices',
     kiosks: 'Kiosks',
     pendingInvoices: 'Pending Invoices',
+    billingIntegrity: 'Billing Integrity',
     signupPreview: 'Signup Preview',
     manageDashboard: 'Dashboard Cards',
 
@@ -227,6 +228,13 @@ export default {
     cannotBeEmpty: 'This field cannot be empty.',
     futureDate: 'Date must be today or in the future.',
     tooMany: 'Sorry, the maximum is {number}.',
+    rfidAlreadyInUse: 'This RFID tag is already assigned to {name}.',
+    rfidAlreadyInUseNoName:
+      'This RFID tag is already assigned to another member.',
+    rfidMustBeNumeric: 'An RFID tag can only contain digits (0-9).',
+    rfidTooLong: 'An RFID tag can be at most {max} characters long.',
+    rfidNotSynced:
+      "This tag doesn't meet the RFID format rules, so it's left out of access device syncs.",
     maxLength: 'Must be {max} characters or fewer.',
     invalidCountry: 'Please choose a country from the list.',
   },
@@ -238,6 +246,7 @@ export default {
     email: 'Email',
     subscriptionStatus: 'Subscription Status',
     status: 'Status',
+    membershipStatus: 'Membership Status',
   },
   access: {
     adminDisabled: 'Your access has been disabled by an administrator.',
@@ -477,6 +486,9 @@ export default {
     complete: 'Complete',
     pending: 'Pending',
     required: 'Outstanding',
+    stepsFilter: 'Steps',
+    any: 'Any',
+    clearStepFilters: 'Clear step filters',
   },
   adminTools: {
     title: 'Tools',
@@ -489,6 +501,11 @@ export default {
       'Simply paste them into your email client to use them. We recommend using the BCC field to protect your members privacy. Excluded {n} @:member who you have opted out of email exports.',
     exportCsv: 'Export CSV',
     exportOptions: 'Export Options',
+    listView: 'List view',
+    cardView: 'Card view',
+    sortBy: 'Sort by',
+    sortAscending: 'Ascending',
+    sortDescending: 'Descending',
     filterOptions: 'Filter',
     searchMembers: 'Search',
     all: 'All',
@@ -745,6 +762,8 @@ export default {
       'You already have an access card registered. Please contact us if it needs to be replaced.',
     alreadyInUse:
       "That access card is already registered to another member. Please double-check the number, or contact us if you think it's a mistake.",
+    mustBeNumeric: 'Your access card number can only contain digits (0-9).',
+    tooLong: 'Your access card number can be at most {max} characters long.',
   },
   tiers: {
     disabledFeature:

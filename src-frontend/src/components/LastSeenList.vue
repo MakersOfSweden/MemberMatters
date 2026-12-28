@@ -13,6 +13,7 @@
     >
       <template v-slot:top-right>
         <q-input
+          ref="searchInput"
           v-model="filter"
           outlined
           dense
@@ -35,11 +36,18 @@ import { mapActions, mapGetters } from 'vuex';
 import icons from '../icons';
 import RefreshDataDialog from '@components/RefreshDataDialog.vue';
 import formatMixin from 'src/mixins/formatMixin';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'LastSeenList',
   components: { RefreshDataDialog },
   mixins: [formatMixin],
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
+  },
   data() {
     return {
       filter: '',

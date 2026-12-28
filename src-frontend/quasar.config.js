@@ -26,7 +26,7 @@ export default defineConfig(async function () {
     // app boot file (/src/boot)
     // --> boot files are part of "main.js"
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
-    boot: ['store', 'i18n', 'axios', 'routeGuards', 'apexcharts'],
+    boot: ['store', 'i18n', 'dayjs', 'axios', 'routeGuards', 'apexcharts'],
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
     css: ['app.scss'],

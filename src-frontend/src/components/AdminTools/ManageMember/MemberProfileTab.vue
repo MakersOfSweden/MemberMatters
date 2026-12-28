@@ -151,6 +151,12 @@
                 outlined
                 bottom-slots
                 :label="$t('form.rfidCard')"
+                :hint="rfidLegacyHint"
+                lazy-rules
+                :rules="[
+                  (val) => checkRfidFormat(val),
+                  (val) => checkRfidInUse(val),
+                ]"
               />
             </template>
           </profile-fields>
@@ -160,10 +166,12 @@
           </q-banner>
 
           <q-banner
-            v-if="errorMessageKeys.length"
+            v-if="errorMessages.length"
             class="bg-negative text-white q-mt-md"
           >
-            <div v-for="key in errorMessageKeys" :key="key">{{ $t(key) }}</div>
+            <div v-for="error in errorMessages" :key="error.key">
+              {{ $t(error.key, error.params ?? {}) }}
+            </div>
           </q-banner>
 
           <q-banner
@@ -564,6 +572,13 @@ import icons from '@icons';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
 import { errorKeys } from 'src/utils/profileErrors';
+import {
+  RfidMessage,
+  rfidFormatMessage,
+  rfidInUseMessage,
+  rfidLegacyTagMessage,
+  rfidSaveErrorMessage,
+} from '../../../utils/rfid';
 import { defineComponent } from 'vue';
 import ProfileFields from '@components/ProfileFields.vue';
 import { emptyProfileFields, fieldMode } from 'src/utils/profileFields';
@@ -599,7 +614,7 @@ export default defineComponent({
       saving: false,
       success: false,
       genericError: false,
-      errorMessageKeys: [] as string[],
+      errorMessages: [] as RfidMessage[],
       smsSendLoading: false,
       smsModalIsOpen: false,
       smsBody: '',
@@ -609,6 +624,35 @@ export default defineComponent({
     this.loadInitialForm();
   },
   methods: {
+    // The RFID format rules. The member's existing tag is exempt, as on the
+    // backend, so a tag from before the rules were turned on doesn't block
+    // saving their other details.
+    checkRfidFormat(val: string): true | string {
+      if ((val ?? '').trim() === (this.selectedMember.rfid ?? '')) return true;
+      const message = rfidFormatMessage(val, this.features?.rfid);
+      return message ? this.$t(message.key, message.params ?? {}) : true;
+    },
+    // Async field rule: flag a tag another member already holds while the
+    // admin is still editing. The save re-checks, so a failed lookup lets the
+    // value through rather than blocking the form.
+    async checkRfidInUse(val: string): Promise<true | string> {
+      const rfid = (val ?? '').trim();
+      if (!rfid) return true;
+      // Wait for typing to pause. Quasar only uses the latest rule's result,
+      // so a lookup for a value that has since changed can be skipped.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (val !== this.profileForm.rfidCard) return true;
+      try {
+        const { data } = await this.$axios.post('/api/admin/rfid-in-use/', {
+          rfid,
+          excludeMemberId: this.member.id,
+        });
+        const message = rfidInUseMessage(data);
+        return message ? this.$t(message.key, message.params ?? {}) : true;
+      } catch {
+        return true;
+      }
+    },
     loadInitialForm() {
       this.profileForm = {
         ...this.stored,
@@ -620,7 +664,7 @@ export default defineComponent({
     onSubmit() {
       this.success = false;
       this.genericError = false;
-      this.errorMessageKeys = [];
+      this.errorMessages = [];
       this.saving = true;
 
       this.$axios
@@ -632,8 +676,13 @@ export default defineComponent({
           this.$emit('memberUpdated');
         })
         .catch((err) => {
-          this.errorMessageKeys = errorKeys(err?.response);
-          this.genericError = this.errorMessageKeys.length === 0;
+          // An RFID collision names the member holding the tag; a tag that
+          // is too long names the length cap.
+          const rfidMessage = rfidSaveErrorMessage(err?.response?.data);
+          this.errorMessages = rfidMessage
+            ? [rfidMessage]
+            : errorKeys(err?.response).map((key) => ({ key }));
+          this.genericError = this.errorMessages.length === 0;
         })
         .finally(() => {
           this.saving = false;
@@ -837,6 +886,16 @@ export default defineComponent({
   },
   computed: {
     ...mapGetters('config', ['siteLocaleCurrency', 'features']),
+    // Why the member's existing tag isn't reaching the doors, if it breaks
+    // the RFID format rules.
+    rfidLegacyHint(): string | undefined {
+      const message = rfidLegacyTagMessage(
+        this.selectedMember.rfid,
+        this.profileForm.rfidCard,
+        this.features?.rfid
+      );
+      return message ? this.$t(message.key) : undefined;
+    },
     selectedMember(): MemberProfile {
       return this.member as MemberProfile;
     },
@@ -895,7 +954,7 @@ export default defineComponent({
         if (!this.isDirty) return;
         this.success = false;
         this.genericError = false;
-        this.errorMessageKeys = [];
+        this.errorMessages = [];
       },
     },
   },

@@ -57,6 +57,7 @@
             <q-space />
 
             <q-input
+              ref="searchInput"
               v-model="filter"
               outlined
               dense
@@ -97,6 +98,8 @@ import MemberBucksAddFunds from '@components/MemberBucksAddFunds.vue';
 import MemberBucksDonateFunds from '@components/MemberBucksDonateFunds.vue';
 import icons from '../icons';
 import formatMixin from '../mixins/formatMixin';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   name: 'MemberBucks',
@@ -106,6 +109,11 @@ export default {
       type: String,
       default: 'transactions',
     },
+  },
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
   },
   data() {
     return {

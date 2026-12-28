@@ -120,12 +120,15 @@ def test_an_email_another_member_has_is_a_conflict(admin_client, profile):
 
 
 def test_an_access_card_another_member_has_is_a_conflict(admin_client, profile):
-    ProfileFactory(rfid="1234")
+    ProfileFactory(rfid="1234", first_name="Ada", last_name="Lovelace")
 
     response = save(admin_client, profile, form(profile, rfidCard="1234"))
 
     assert response.status_code == 409
-    assert response.json() == {"message": "accessCard.alreadyInUse"}
+    assert response.json() == {
+        "message": "validation.rfidAlreadyInUse",
+        "usedBy": "Ada Lovelace",
+    }
     profile.refresh_from_db()
     assert profile.rfid is None
 

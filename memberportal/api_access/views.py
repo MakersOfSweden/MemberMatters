@@ -141,7 +141,6 @@ class AuthoriseDoor(APIView):
         door = Doors.objects.get(pk=door_id)
 
         member.profile.doors.add(door)
-        member.profile.save()
         door.sync()
 
         return Response()
@@ -159,7 +158,6 @@ class AuthoriseInterlock(APIView):
         interlock = Interlock.objects.get(pk=interlock_id)
 
         member.profile.interlocks.add(interlock)
-        member.profile.save()
         interlock.sync()
 
         return Response()
@@ -177,7 +175,6 @@ class RevokeDoor(APIView):
         door = Doors.objects.get(pk=door_id)
 
         member.profile.doors.remove(door)
-        member.profile.save()
         door.sync()
 
         return Response()
@@ -195,7 +192,6 @@ class RevokeInterlock(APIView):
         interlock = Interlock.objects.get(pk=interlock_id)
 
         member.profile.interlocks.remove(interlock)
-        member.profile.save()
         interlock.sync()
 
         return Response()

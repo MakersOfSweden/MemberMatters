@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("profile", "0026_char32_uuid_fields"),
+        ("profile", "0027_digital_id_token_expire_aware_default"),
     ]
 
     operations = [

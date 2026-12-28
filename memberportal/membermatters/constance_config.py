@@ -202,6 +202,20 @@ CONSTANCE_CONFIG = {
         "Use this for additional payment instructions, bank details, or other information. "
         "Leave empty to hide.",
     ),
+    "BILLING_AUDIT_ENABLED": (
+        True,
+        "Run the nightly billing check, which compares every membership "
+        "subscription with Stripe and emails EMAIL_ADMIN about any drift. It "
+        "only reports: it never changes a member or anything in Stripe. Runs "
+        "only when ENABLE_STRIPE_MEMBERSHIP_PAYMENTS is on and needs Celery, "
+        "or a cron job running manage.py check_stripe_drift.",
+    ),
+    "BILLING_AUDIT_MAX_RPS": (
+        5,
+        "The most Stripe requests per second the billing check may make. "
+        "Stripe allows 100 in live mode and 25 in test mode, shared with "
+        "everything else the site does.",
+    ),
     # ==== Membership Status Card ====
     "ENABLE_MEMBERSHIP_STATUS_CARD": (
         True,
@@ -404,6 +418,14 @@ CONSTANCE_CONFIG = {
     "MEMBER_CAN_ENTER_ACCESS_CARD": (
         True,
         "If true, members can enter their own RFID card during signup. If false, they will be prompted to contact an admin (displayed during signup if REQUIRE_ACCESS_CARD == True).",
+    ),
+    "RFID_NUMERIC_ONLY": (
+        False,
+        "Only accept RFID tags made of digits (0-9). Turn this on if your door controllers parse tags as numbers (e.g. 26-bit Wiegand). When on, the member profile editor and signup refuse other tags, and any that don't fit (e.g. existing ones, or ones set in the Django admin or a CSV import) are left out of device tag syncs and logged, instead of breaking the sync. Leave off for readers that use hex IDs.",
+    ),
+    "RFID_MAX_LENGTH": (
+        0,
+        "The most characters an RFID tag may have, e.g. 8 for 26-bit Wiegand (with RFID_NUMERIC_ONLY) or 14 for 7-byte MIFARE UIDs in hex. The member profile editor and signup refuse longer tags, and any that get in another way are left out of device tag syncs and logged. 0 means no limit beyond the database's 20 characters.",
     ),
     "FORCE_SIGNUP_COMPLETION": (
         True,
@@ -633,6 +655,8 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "MIN_INDUCTION_SCORE",
                 "REQUIRE_ACCESS_CARD",
                 "MEMBER_CAN_ENTER_ACCESS_CARD",
+                "RFID_NUMERIC_ONLY",
+                "RFID_MAX_LENGTH",
                 "SIGNUP_REQUIRE_PRIVACY_CONSENT",
                 "SIGNUP_PRIVACY_POLICY_URL",
                 "SIGNUP_PRIVACY_POLICY_TEXT",
@@ -695,6 +719,8 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "ENABLE_INVOICE_BILLING",
                 "INVOICE_DAYS_UNTIL_DUE",
                 "INVOICE_BILLING_NOTE",
+                "BILLING_AUDIT_ENABLED",
+                "BILLING_AUDIT_MAX_RPS",
             ),
         ),
         (
