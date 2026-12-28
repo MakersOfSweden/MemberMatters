@@ -115,21 +115,23 @@ def check_profile_changes(stored, data, actor):
             continue
 
         current = stored.get(field.key)
+        locked = actor == MEMBER and mode in ADMIN_EDITS_MODES and not is_blank(current)
+        # The form sends locked fields back too. One stored before the current
+        # rules may not pass them, and the member can't correct it, so it is
+        # left as it is rather than checked.
+        if locked and field.key in data and data[field.key] == current:
+            continue
+
         if field.key in data:
             try:
                 value = field.clean(data[field.key])
             except FieldError as error:
-                errors[field.key] = [error.key]
+                errors[field.key] = ["error.fieldLocked" if locked else error.key]
                 continue
 
             if actor == SIGNUP:
                 changes[field.key] = value
             elif not _same(field, value, current):
-                locked = (
-                    actor == MEMBER
-                    and mode in ADMIN_EDITS_MODES
-                    and not is_blank(current)
-                )
                 if locked:
                     errors[field.key] = ["error.fieldLocked"]
                     continue

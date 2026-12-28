@@ -236,6 +236,24 @@ class TestChecking:
 
         assert changes == {}
 
+    @override_config(PROFILE_FIELD_PHONE="required_admin_edits")
+    def test_a_locked_value_that_is_no_longer_valid_does_not_block_other_edits(self):
+        # The member can't correct it, so they mustn't be asked to.
+        old = stored(phone="12345")
+
+        changes = check_profile_changes(
+            old, {"phone": "12345", "screenName": "changed"}, MEMBER
+        )
+
+        assert changes == {"screenName": "changed"}
+
+    @override_config(PROFILE_FIELD_PHONE="required_admin_edits")
+    def test_an_invalid_value_for_a_locked_field_is_refused_as_locked(self):
+        with pytest.raises(ProfileFieldErrors) as error:
+            check_profile_changes(stored(phone="12345"), {"phone": "123"}, MEMBER)
+
+        assert error.value.errors == {"phone": ["error.fieldLocked"]}
+
     @override_config(PROFILE_FIELD_SCREEN_NAME="optional")
     def test_a_blank_screen_name_stored_as_empty_text_is_not_a_change(self):
         assert (
