@@ -170,7 +170,8 @@
 - After a profile edit, the member's Stripe customer gets the new email, name,
   phone and address, but only where Stripe still has what the portal had
   before. A detail changed in Stripe directly is left alone and emailed to the
-  admin. New customers are created from the same fields.
+  admin, as is an update that Stripe fails. New customers are created from the
+  same fields.
 - The signup, profile and admin forms render their fields with one
   `ProfileFields.vue` component.
 - The admin "Send SMS" item is no longer disabled for members who have a

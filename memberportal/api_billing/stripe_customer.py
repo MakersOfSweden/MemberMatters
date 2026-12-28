@@ -102,7 +102,8 @@ def update_stripe_customer_on_commit(profile, changed):
     updated where Stripe still has the value the portal had before the edit.
     One that already has the new value needs nothing. Any other was changed in
     Stripe some other way, so it is left alone, logged on the member and
-    emailed to the admin. Hidden fields are never sent.
+    emailed to the admin. So is an update that Stripe fails. The member is told
+    about neither. Hidden fields are never sent.
     """
     keys = [
         key
@@ -137,6 +138,7 @@ def _update_customer(profile, keys, old, new):
 
     user = profile.user
     drifted = []
+    failed = keys
     try:
         customer = stripe.Customer.retrieve(customer_id)
         if customer.get("deleted"):
@@ -151,6 +153,7 @@ def _update_customer(profile, keys, old, new):
             elif _comparable(key, in_stripe) != _comparable(key, after):
                 drifted.append((key, in_stripe, before, after))
 
+        failed = list(updates)
         if updates:
             stripe.Customer.modify(customer_id, **updates)
             user.log_event(
@@ -159,10 +162,26 @@ def _update_customer(profile, keys, old, new):
     except stripe.StripeError as e:
         capture_exception(e)
         user.log_event("Error while updating the Stripe customer.", "stripe", str(e))
-        return
+        _report_failure(user, customer_id, failed, new)
 
     if drifted:
         _report_drift(user, customer_id, drifted)
+
+
+def _report_failure(user, customer_id, keys, new):
+    details = " ".join(
+        f"{STRIPE_FIELD_LABELS[key]}: the portal now has "
+        f"{_describe(key, _stripe_value(key, new))}."
+        for key in keys
+    )
+    _email_admin(
+        user,
+        f"{user.get_full_name()}'s details couldn't be copied to Stripe",
+        f"{user.get_full_name()}'s profile was changed in the portal, but Stripe "
+        f"returned an error when customer {customer_id} was updated. It won't be "
+        "tried again, so please check these details and update Stripe by hand if "
+        f"needed. The error is in the member's log. {details}",
+    )
 
 
 def _report_drift(user, customer_id, drifted):
@@ -184,15 +203,20 @@ def _report_drift(user, customer_id, drifted):
         f"{user.get_full_name()}'s profile was changed in the portal, but some "
         f"of their details on Stripe customer {customer_id} weren't updated, "
         "because Stripe no longer had what the portal had before the change. "
-        "They may have been edited in Stripe directly. Please compare them and "
-        f"update Stripe by hand if needed. {details}"
+        "They may have been edited in Stripe directly, or an earlier update may "
+        "have failed. Please compare them and update Stripe by hand if needed. "
+        f"{details}"
     )
+    _email_admin(user, subject, message)
+
+
+def _email_admin(user, subject, message):
+    # No reply_to: a reply would quote what Stripe has to the member.
     try:
         send_email_to_admin(
             subject=subject,
             template_vars={"title": subject, "message": message},
             user=user,
-            reply_to=user.email,
         )
     except Exception as e:
         capture_exception(e)

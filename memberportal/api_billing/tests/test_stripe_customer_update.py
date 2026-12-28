@@ -27,6 +27,7 @@ CUSTOMER_ID = "cus_member"
 PHONE = "+61417000001"
 # After the member's name, as it is once the edit is saved.
 DRIFT_SUBJECT = "'s details in Stripe weren't updated"
+FAILURE_SUBJECT = "'s details couldn't be copied to Stripe"
 
 
 @pytest.fixture
@@ -94,6 +95,10 @@ def drift_emails(outbox):
     return [m for m in outbox if m["Subject"].endswith(DRIFT_SUBJECT)]
 
 
+def failure_emails(outbox):
+    return [m for m in outbox if m["Subject"].endswith(FAILURE_SUBJECT)]
+
+
 def test_changed_details_are_copied_to_stripe(stripe_api, customer, save, outbox):
     save(email="new@example.com", firstName="Ada", phone="+61417000002")
 
@@ -131,6 +136,9 @@ def test_a_detail_changed_in_stripe_is_left_alone_and_reported(
     assert email["To"] == "admin@example.com"
     assert "edited-in-stripe@example.com" in email["HtmlBody"]
     assert CUSTOMER_ID in email["HtmlBody"]
+    # A reply must not reach the member.
+    profile.user.refresh_from_db()
+    assert email["ReplyTo"] != profile.user.email
     assert UserEventLog.objects.filter(
         user=profile.user, description__startswith="Didn't update the Stripe customer"
     ).exists()
@@ -279,19 +287,44 @@ def test_a_deleted_customer_is_left_alone(stripe_api, customer, save):
     assert stripe_api.names() == ["Customer.retrieve"]
 
 
-def test_a_stripe_error_is_logged_and_the_edit_stands(
-    stripe_api, customer, save, outbox, profile
+@pytest.mark.parametrize("call", ["Customer.retrieve", "Customer.modify"])
+def test_a_stripe_error_is_logged_and_emailed_and_the_edit_stands(
+    stripe_api, customer, save, outbox, profile, call
 ):
-    stripe_api.raise_on["Customer.modify"] = stripe.APIConnectionError("down")
+    stripe_api.raise_on[call] = stripe.APIConnectionError("down")
 
-    save(firstName="Ada")
+    response = save(firstName="Ada")
+
+    # The member isn't told; only the admin is.
+    assert response.json() == {"success": True}
+    [email] = failure_emails(outbox)
+    assert outbox == [email]
+    assert email["To"] == "admin@example.com"
+    assert email["ReplyTo"] != profile.user.email
+    assert "Ada Member" in email["HtmlBody"]
+    assert CUSTOMER_ID in email["HtmlBody"]
 
     profile.refresh_from_db()
     assert profile.first_name == "Ada"
-    assert drift_emails(outbox) == []
     assert UserEventLog.objects.filter(
         user=profile.user, description="Error while updating the Stripe customer."
     ).exists()
+
+
+def test_a_failed_update_does_not_hide_a_detail_that_differs(
+    stripe_api, customer, save, outbox
+):
+    customer["email"] = "edited-in-stripe@example.com"
+    stripe_api.raise_on["Customer.modify"] = stripe.APIConnectionError("down")
+
+    save(email="new@example.com", firstName="Ada")
+
+    [drift] = drift_emails(outbox)
+    assert "edited-in-stripe@example.com" in drift["HtmlBody"]
+    # Only the name was tried.
+    [failure] = failure_emails(outbox)
+    assert "Name:" in failure["HtmlBody"]
+    assert "Email:" not in failure["HtmlBody"]
 
 
 @override_config(ENABLE_STRIPE=False)
