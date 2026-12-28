@@ -170,6 +170,18 @@ def test_the_email_is_compared_ignoring_case(stripe_api, customer, save, profile
     assert modified(stripe_api) == [{"email": "new@example.com"}]
 
 
+def test_a_phone_number_is_compared_whatever_format_stripe_has(
+    stripe_api, customer, save, outbox
+):
+    # From before the portal stored numbers in E.164.
+    customer["phone"] = "0417 000 001"
+
+    save(phone="+61417000002")
+
+    assert modified(stripe_api) == [{"phone": "+61417000002"}]
+    assert drift_emails(outbox) == []
+
+
 @override_config(PROFILE_FIELD_PHONE="optional")
 def test_a_detail_blank_in_both_counts_as_the_same(stripe_api, customer, save, profile):
     # Blank in the portal, and missing (None) in Stripe.

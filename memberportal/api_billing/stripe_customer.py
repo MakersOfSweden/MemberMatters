@@ -9,6 +9,7 @@ from constance import config
 from django.db import transaction
 from sentry_sdk import capture_exception
 
+from profile.phone import to_e164
 from profile.profile_changes import stored_values
 from profile.profile_fields import HIDDEN, field_mode
 from services.emails import send_email_to_admin
@@ -60,12 +61,18 @@ def _stripe_value(key, values):
 
 def _comparable(key, value):
     """A Stripe or portal value in a form the two can be compared in: blank
-    is "", text is trimmed, the email ignores case, and an address has every
-    part."""
+    is "", text is trimmed, the email ignores case, a phone number is in E.164
+    (customers created before the portal stored it that way have a national
+    number), and an address has every part."""
     if key == "address":
         value = value or {}
         return {part: (value.get(part) or "").strip() for part in STRIPE_ADDRESS_KEYS}
     value = (value or "").strip()
+    if key == "phone":
+        try:
+            return to_e164(value, config.PROFILE_DEFAULT_PHONE_REGION)
+        except ValueError:
+            return value
     return value.lower() if key == "email" else value
 
 
