@@ -89,6 +89,14 @@ If you take payments through Stripe, check the API version on your webhook endpo
 
 An endpoint's version can't be changed, which is why this takes a new endpoint with a new signing secret.
 
+### The portal checks your billing against Stripe every night
+
+If you take membership payments through Stripe, the portal now compares every membership subscription with Stripe each night, and lists the differences under Admin Tools → Billing Integrity. It only reports: it never changes a member or anything in Stripe. After its first run it emails `EMAIL_ADMIN` a summary, which can include old differences you didn't know about. After that, it sends an email when it finds something new and critical, and a digest every Monday while anything is open.
+
+- **If `STRIPE_SECRET_KEY` is a restricted key**, give it two more permissions in the Stripe dashboard: Webhook Endpoints - Read and Events - Read. Without them the check skips the parts that need them and runs the rest.
+- **If you don't run the Celery worker and beat**, the check doesn't run by itself. Run it from cron instead, as described in [Billing integrity check](/docs/POST_INSTALL_STEPS.md#billing-integrity-check).
+- **To turn it off**, set `BILLING_AUDIT_ENABLED` to `False`, under Constance → Config in the Django admin.
+
 ### Check the key the portal signs sign-ins with (django-oidc-provider 0.9)
 
 If other services, such as Moodle or a wiki, let members sign in with their MemberMatters account, the portal signs those sign-ins with an RSA key stored under OpenID Connect Provider → RSA Keys in the Django admin. This release reads those keys with a stricter library. Two kinds of key used to work and now stop every such sign-in until they are removed: a key pasted in the OpenSSH format that `ssh-keygen` writes by default (it starts with `-----BEGIN OPENSSH PRIVATE KEY-----`), and a public key stored next to a working private one.
@@ -193,6 +201,39 @@ The second number should be at least the first. It can be higher, because the po
 
 The first count leaves out settings stored without a value. The upgrade deletes those, and the portal saves their default the next time it reads them.
 
+### Each profile field has its own setting
+
+Four settings are replaced by one setting per profile field, under Constance → Config → Member Profile in the Django admin. The upgrade carries your choices over and deletes the old settings:
+
+| If you had | You now have |
+| --- | --- |
+| `MEMBER_CAN_EDIT_BASIC_DETAILS` off | `PROFILE_FIELD_EMAIL`, `PROFILE_FIELD_NAME` and `PROFILE_FIELD_PHONE` set to "Required, only admins edit" |
+| `MEMBER_CAN_EDIT_EMAIL` off | `PROFILE_FIELD_EMAIL` set to "Required, only admins edit" |
+| `REQUIRE_SCREEN_NAME` off | `PROFILE_FIELD_SCREEN_NAME` set to "Optional" |
+| `COLLECT_VEHICLE_REGISTRATION_PLATE` on | `PROFILE_FIELD_VEHICLE_PLATE` set to "Optional" |
+
+Everything else keeps its default: email, name, phone and screen name are required, and the vehicle plate and the new address field are hidden.
+
+**Members with a required field left blank.** The portal now checks required fields on every profile edit, not only at signup. If a member has no phone number, neither they nor an admin can save any change to their profile, including a new RFID card, until the number is filled in. This is most likely for members who joined long ago or were imported. To list them before you upgrade, run this on 4.0. Under docker compose, replace `docker exec membermatters` with `docker compose exec mm-webapp`:
+
+```bash
+docker exec membermatters python3 manage.py shell -c "
+from constance import config
+from profile.models import Profile
+required = ['first_name', 'last_name', 'phone']
+if config.REQUIRE_SCREEN_NAME:
+    required.append('screen_name')
+for p in Profile.objects.select_related('user').order_by('user__email'):
+    blank = [f for f in required if not getattr(p, f)]
+    if blank:
+        print(p.user.email, '(' + p.state + ') has no', ', '.join(blank))
+"
+```
+
+If it prints nothing, there is nothing to do. Otherwise fill in the missing details, or, if you don't need them from every member, set `PROFILE_FIELD_PHONE` or `PROFILE_FIELD_SCREEN_NAME` to "Optional" after you upgrade. Names are always required.
+
+**Profile edits now reach Stripe.** When a member's email, name, phone or address changes in the portal, the portal updates their Stripe customer too. It leaves a detail alone if it was changed in Stripe directly, and emails `EMAIL_ADMIN` instead. Existing customers are only updated the next time their profile is edited.
+
 ### Check the icons on your cards (Material Design Icons 7)
 
 The portal now uses Material Design Icons 7.4 instead of version 5. Version 7 removes 105 icons, including brand logos such as Discord and Telegram, and a dashboard card that uses one of them shows no icon. After upgrading, open Admin Tools → Dashboard Cards and give a new icon to any card that shows none. The [Pictogrammers library](https://pictogrammers.com/library/mdi/) lists the icons you can use, including about 1,600 added since version 5, which didn't show before.
@@ -239,7 +280,7 @@ The portal's interface library, Quasar, now uses browser features that older bro
 
 ## Upgrading from 3.8 or earlier
 
-We strongly recommend upgrading to 4.0 first and checking that it works before you move on to 5.0. Version 4.0 has every change since 3.8 except the move to Django 5.2 and the new frontend, so if something goes wrong you know which step caused it, and you can go back to a 4.0 that worked. Each step needs its own backup. If you upgrade straight to 5.0 anyway, do what this section asks as well as everything under Upgrading from 4.0.
+We strongly recommend upgrading to 4.0 first and checking that it works before you move on to 5.0. Version 4.0 has the changes made since 3.8 that don't depend on Django 5.2 or the new frontend, so if something goes wrong you know which step caused it, and you can go back to a 4.0 that worked. Each step needs its own backup. If you upgrade straight to 5.0 anyway, do what this section asks as well as everything under Upgrading from 4.0.
 
 ### Set MM_SECRET_KEY and MM_ALLOWED_HOSTS
 
