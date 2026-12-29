@@ -427,7 +427,7 @@ class ResetPassword(APIView):
                         and now < user.password_reset_expire
                     ):
                         try:
-                            validate_password(password, user=user)
+                            validate_new_password(password, user)
                         except DjangoValidationError as e:
                             return Response(
                                 {"success": False, "errors": list(e.messages)},
@@ -638,6 +638,17 @@ class ApiPassword(APIView):
         new = body.get("new")
 
         if user.check_password(current):
+            # Checked only after the current password, so the rules aren't
+            # disclosed to someone who doesn't know it. A missing or
+            # non-string password would otherwise crash the validators, or
+            # (with none configured) set an unusable password.
+            if not isinstance(new, str) or not new:
+                errors = ["error.fieldRequired"]
+            else:
+                errors = password_error_keys(new, user)
+            if errors:
+                return Response({"new": errors}, status=status.HTTP_400_BAD_REQUEST)
+
             user.set_password(new)
             user.save()
 
@@ -815,6 +826,51 @@ PASSWORD_VALIDATION_ERROR_KEYS = {
     "password_compromised": "error.passwordCompromised",
 }
 
+
+def validate_new_password(password, user, first_name=None, last_name=None):
+    """Run AUTH_PASSWORD_VALIDATORS on a password `user` is about to set.
+
+    Every place a member picks a password goes through this, or through
+    password_error_keys() below, so the same rules apply everywhere. Raises
+    Django's ValidationError if the password breaks one.
+
+    The similarity rule compares the password with the user's email and
+    names. The names live on the Profile, not the User, so they're read from
+    there unless given: signup validates before the Profile exists. A user
+    with no Profile, such as one made by createsuperuser, is compared with
+    their email only.
+    """
+    if first_name is None and last_name is None:
+        profile = getattr(user, "profile", None)
+        if profile is not None:
+            first_name, last_name = profile.first_name, profile.last_name
+    # Not User fields: the similarity validator only getattr()s them, and
+    # skips blank ones.
+    user.first_name = first_name or ""
+    user.last_name = last_name or ""
+    validate_password(password, user=user)
+
+
+def password_error_keys(password, user, first_name=None, last_name=None):
+    """validate_new_password(), answered as the frontend reads it.
+
+    Returns the i18n key of each rule the password breaks (see
+    PASSWORD_VALIDATION_ERROR_KEYS), de-duplicated and in validator order, or
+    an empty list if it's acceptable.
+    """
+    try:
+        validate_new_password(password, user, first_name, last_name)
+    except DjangoValidationError as e:
+        # De-duped: two unmapped codes both fall back to the same key.
+        return list(
+            dict.fromkeys(
+                PASSWORD_VALIDATION_ERROR_KEYS.get(err.code, "error.passwordInvalid")
+                for err in e.error_list
+            )
+        )
+    return []
+
+
 REQUIRE_MOBILE = True  # TODO: migrate to a constance flag
 
 
@@ -933,26 +989,15 @@ class RegisterSerializer(serializers.Serializer):
         # covered by the field's min_length=8, but this also picks up
         # CommonPassword / NumericPassword / PwnedPasswords from
         # settings.py, plus UserAttributeSimilarity against the email
-        # and names on this signup. first_name / last_name aren't real
-        # User fields (they live on Profile), but the similarity
-        # validator just getattrs them, so setting them on an unsaved
-        # User instance is enough.
-        pseudo_user = User(email=attrs["email"])
-        pseudo_user.first_name = attrs["firstName"]
-        pseudo_user.last_name = attrs["lastName"]
-        try:
-            validate_password(attrs["password"], user=pseudo_user)
-        except DjangoValidationError as e:
-            # Map each validator's error code to an i18n key, de-duped
-            # (a pwned + common password trips two validators).
-            keys = list(
-                dict.fromkeys(
-                    PASSWORD_VALIDATION_ERROR_KEYS.get(
-                        err.code, "error.passwordInvalid"
-                    )
-                    for err in e.error_list
-                )
-            )
+        # and names on this signup. There's no Profile yet to read the
+        # names from, so they're passed in, with an unsaved User.
+        keys = password_error_keys(
+            attrs["password"],
+            User(email=attrs["email"]),
+            first_name=attrs["firstName"],
+            last_name=attrs["lastName"],
+        )
+        if keys:
             raise serializers.ValidationError({"password": keys})
 
         return attrs

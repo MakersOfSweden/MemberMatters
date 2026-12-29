@@ -11,7 +11,7 @@
           autofocus
           filled
           type="password"
-          label="Current password"
+          :label="$t('changePasswordCard.currentPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
@@ -22,7 +22,7 @@
           v-model="newPassword"
           filled
           type="password"
-          label="New password"
+          :label="$t('changePasswordCard.newPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
@@ -33,7 +33,7 @@
           v-model="newPassword2"
           filled
           type="password"
-          label="Confirm new password"
+          :label="$t('changePasswordCard.confirmNewPassword')"
           lazy-rules
           :rules="[
             (val) => validatePassword(val) || $t('validation.invalidPassword'),
@@ -49,6 +49,12 @@
 
         <q-banner v-if="error" class="bg-negative text-white">
           {{ $t('changePasswordCard.fail') }}
+        </q-banner>
+
+        <q-banner v-if="validationErrors.length" class="bg-negative text-white">
+          <ul class="q-my-none">
+            <li v-for="(msg, i) in validationErrors" :key="i">{{ msg }}</li>
+          </ul>
         </q-banner>
 
         <div class="row">
@@ -74,6 +80,7 @@
 
 <script>
 import formMixin from '../mixins/formMixin';
+import { fieldErrorKeys } from '../utils/fieldErrors';
 
 export default {
   name: 'ChangePasswordCard',
@@ -85,6 +92,8 @@ export default {
       newPassword2: '',
       buttonLoading: false,
       error: false,
+      // The password rules the new password breaks, translated.
+      validationErrors: [],
       success: false,
     };
   },
@@ -96,7 +105,8 @@ export default {
      * This sends the API request to change the password.
      */
     changePassword() {
-      this.fail = false;
+      this.error = false;
+      this.validationErrors = [];
       this.buttonLoading = true;
 
       this.$axios
@@ -113,6 +123,15 @@ export default {
           }
         })
         .catch((error) => {
+          // A 400 lists the rules the new password breaks as i18n keys.
+          const keys =
+            error.response?.status === 400
+              ? fieldErrorKeys(error.response.data)
+              : [];
+          if (keys.length) {
+            this.validationErrors = keys.map((key) => this.$t(key));
+            return;
+          }
           this.error = true;
           throw error;
         })
