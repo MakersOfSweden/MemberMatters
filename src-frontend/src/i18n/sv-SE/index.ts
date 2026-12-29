@@ -71,7 +71,6 @@ export default {
       'Det gick inte att ladda CAPTCHA — kontrollera din anslutning och försök igen.',
     accountAlreadyExists: 'Denna email används redan.',
     screenNameAlreadyExists: 'Detta användarnamn är redan taget.',
-    screenNameRequired: 'Ange ett användarnamn.',
     registrationClosed: 'Registrering är just nu stängd.',
     downloadFailed: 'Misslyckades att ladda hem filen.',
     requestFailed: 'Det har uppstått ett fel. Försök igen senare.',
@@ -94,6 +93,12 @@ export default {
     screenNameTooLong: 'Ditt användarnamn får vara högst 30 tecken.',
     mobileTooLong: 'Ditt mobilnummer får vara högst 16 tecken.',
     vehiclePlateTooLong: 'Ditt registreringsnummer får vara högst 30 tecken.',
+    fieldLocked:
+      'Vissa av dina uppgifter kan bara ändras av en administratör. Kontakta oss om du behöver uppdatera dem.',
+    invalidValue: 'Ett av de angivna värdena är inte giltigt.',
+    addressTooLong: 'En av adressraderna är för lång.',
+    addressIncomplete:
+      'Fyll i gatuadress, postnummer, ort och land, eller lämna adressen tom.',
     pageNotFound: 'Sidan kan inte hittas',
     noValue: 'Inget värde',
     noData: 'Ingen data hittas',
@@ -226,6 +231,8 @@ export default {
     rfidTooLong: 'En RFID-tagg får vara högst {max} tecken lång.',
     rfidNotSynced:
       'Den här taggen uppfyller inte RFID-formatreglerna och skickas därför inte till passersystemets enheter.',
+    maxLength: 'Får vara högst {max} tecken.',
+    invalidCountry: 'Välj ett land i listan.',
   },
   tableHeading: {
     id: 'ID',
@@ -315,6 +322,17 @@ export default {
     vehicleRegistrationNote:
       'Fyll i ditt fordons registreringsnummer. Ange flera med mellanslag emellean. Vi använder detta för att hantera parkering.',
     excludeFromEmailExport: 'Uteslut från email exports',
+    address: 'Adress',
+    addressLine1: 'Gatuadress',
+    addressLine2: 'Adressrad 2',
+    postalCode: 'Postnummer',
+    city: 'Ort',
+    country: 'Land',
+    onlyAdminsEdit: 'Endast en administratör kan ändra detta.',
+    fillInOnce:
+      'Du kan fylla i detta en gång. Därefter kan endast en administratör ändra det.',
+    storedButHidden:
+      'Samlas inte längre in. Visas eftersom ett värde finns sparat.',
   },
   digitalId: {
     title: 'Digitalt ID',

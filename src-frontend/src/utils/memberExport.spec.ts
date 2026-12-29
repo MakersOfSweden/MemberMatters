@@ -186,7 +186,7 @@ describe('memberExportFields', () => {
     expect(lastSeen).toBe('');
   });
 
-  it('offers the vehicle plate only when signup collects it', () => {
+  it('offers the vehicle plate only when it is asked for', () => {
     expect(keys(memberExportFields(false))).not.toContain(
       'vehicleRegistrationPlate'
     );

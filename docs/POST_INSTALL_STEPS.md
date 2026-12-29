@@ -113,7 +113,9 @@ However, as noted below, currencies will use a hardcoded value set by a configur
   * "RFID_MAX_LENGTH" - The most characters an RFID tag may have, e.g. `8` for 26-bit Wiegand (together with
     `RFID_NUMERIC_ONLY`) or `14` for 7-byte MIFARE UIDs in hex. Longer tags are refused and left out of syncs in
     the same way. `0` (the default) means no limit beyond the database's 20 characters.
-  * "COLLECT_VEHICLE_REGISTRATION_PLATE" - Allow the portal to collect vehicle registration plate number(s).
+  * "PROFILE_FIELD_VEHICLE_PLATE" (under "Member Profile") - Whether the portal collects members' vehicle registration
+    plate, and who can change it. The other "PROFILE_FIELD_*" settings do the same for email, name, phone and screen
+    name.
   * "SIGNUP_REQUIRE_PRIVACY_CONSENT" - When `True`, the signup page shows a checkbox that the user must tick before
     registering, confirming that they consent to their personal data being stored. Useful for GDPR / privacy-law
     compliance.

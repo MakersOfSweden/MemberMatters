@@ -200,18 +200,34 @@ class TestRfidCollisions:
             "usedBy": "Ada Lovelace",
         }
 
-    def test_an_unexplained_integrity_error_still_says_screen_name(
+    def test_losing_the_race_to_a_tag_that_is_free_again_names_nobody(
         self, admin_client, member, monkeypatch
     ):
-        # Nothing else holds the email or the tag, so the constraint that
-        # fired must be screen_name (the case-insensitive unique index the
-        # pre-check races against).
+        # The tag was taken when it was saved, but its holder has given it up
+        # by the time the message is built.
+        def collide(self, *args, **kwargs):
+            raise IntegrityError("UNIQUE constraint failed: profile_profile.rfid")
+
+        monkeypatch.setattr(Profile, "save", collide)
+
+        response = put_profile(admin_client, member, rfidCard="12345")
+
+        assert response.status_code == 409
+        assert response.json() == {"message": "validation.rfidAlreadyInUseNoName"}
+
+    def test_losing_the_race_for_a_screen_name_still_says_so(
+        self, admin_client, member, monkeypatch
+    ):
+        # The case-insensitive unique index fires after the pre-check. The tag
+        # changes in the same save, and isn't blamed for it.
         def collide(self, *args, **kwargs):
             raise IntegrityError("UNIQUE constraint failed: screen_name")
 
         monkeypatch.setattr(Profile, "save", collide)
 
-        response = put_profile(admin_client, member, rfidCard="12345")
+        response = put_profile(
+            admin_client, member, rfidCard="12345", screenName="taken-just-now"
+        )
 
         assert response.status_code == 409
         assert response.json() == {"message": "error.screenNameAlreadyExists"}

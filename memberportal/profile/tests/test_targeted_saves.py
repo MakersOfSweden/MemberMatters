@@ -129,6 +129,7 @@ def test_turning_default_access_on_and_off_keeps_a_webhook_write(
     assert not access.filter(pk=device.pk).exists()
 
 
+@pytest.mark.override_config(PROFILE_FIELD_VEHICLE_PLATE="optional")
 def test_the_admin_profile_edit_writes_its_fields_and_keeps_a_webhook_write(
     admin_client, subscriber
 ):

@@ -233,6 +233,7 @@ import {
   signupStepsField,
 } from '../../utils/memberExport';
 import { memberStateColor } from '../../utils/memberStatus';
+import { platesShown } from '../../utils/profileFields';
 import {
   enabledSignupSteps,
   matchesStepFilters,
@@ -388,7 +389,7 @@ export default defineComponent({
     },
     exportFields(): ExportField<SignupRow>[] {
       const fields = memberExportFields<SignupRow>(
-        Boolean(this.features?.signup?.collectVehicleRegistrationPlate)
+        platesShown(this.features, this.members)
       );
       if (this.steps.length) {
         const afterState =

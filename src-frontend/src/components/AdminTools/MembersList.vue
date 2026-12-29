@@ -51,13 +51,7 @@
         <q-icon :name="icons.rfid" class="q-mr-xs" />
         {{ props.row.rfid }}
       </div>
-      <div
-        v-if="
-          features?.signup?.collectVehicleRegistrationPlate &&
-          props.row.vehicleRegistrationPlate
-        "
-        class="text-caption"
-      >
+      <div v-if="props.row.vehicleRegistrationPlate" class="text-caption">
         {{ $t('form.vehicleRegistrationPlate') }}:
         {{ props.row.vehicleRegistrationPlate }}
       </div>
@@ -74,6 +68,7 @@ import { MemberProfile } from 'types/member';
 import { memberMatchesQuery } from '../../utils/fuzzySearch';
 import { fetchAdminList } from '../../utils/adminFetch';
 import { ExportField, memberExportFields } from '../../utils/memberExport';
+import { platesShown } from '../../utils/profileFields';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
@@ -137,9 +132,7 @@ export default defineComponent({
       ];
     },
     exportFields(): ExportField<MemberProfile>[] {
-      return memberExportFields(
-        Boolean(this.features?.signup?.collectVehicleRegistrationPlate)
-      );
+      return memberExportFields(platesShown(this.features, this.members));
     },
     columns() {
       return [
@@ -164,7 +157,7 @@ export default defineComponent({
           sortable: true,
         },
         // this is weird syntax, but cleanest way to do it
-        ...(this.features?.signup?.collectVehicleRegistrationPlate
+        ...(platesShown(this.features, this.members)
           ? [
               {
                 name: 'vehicleRegistration',

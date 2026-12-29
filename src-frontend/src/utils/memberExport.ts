@@ -47,7 +47,7 @@ const exportDate = (date: ApiDate | null) =>
 // What either tab of the members page can export. The admin UI is English, so
 // the labels and status values are English whatever the browser language.
 export function memberExportFields<T extends MemberProfile>(
-  collectVehicleRegistrationPlate: boolean
+  includeVehicleRegistrationPlate: boolean
 ): ExportField<T>[] {
   return [
     exportField('id', 'ID', (m) => m.id, true),
@@ -78,7 +78,7 @@ export function memberExportFields<T extends MemberProfile>(
     exportField('termsAcceptedAt', 'Terms accepted', (m) =>
       exportDate(m.termsAcceptedAt)
     ),
-    ...(collectVehicleRegistrationPlate
+    ...(includeVehicleRegistrationPlate
       ? [
           exportField<T>(
             'vehicleRegistrationPlate',
