@@ -218,6 +218,9 @@ export default {
     pageTitle: 'Change Password',
     success: 'Your new password was saved successfully.',
     fail: 'There was an error saving your new password.',
+    currentPassword: 'Current password',
+    newPassword: 'New password',
+    confirmNewPassword: 'Confirm new password',
   },
   validation: {
     max30: 'Must be less than 30 characters.',

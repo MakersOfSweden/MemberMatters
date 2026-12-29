@@ -171,6 +171,7 @@ import { i18n } from '../../boot/i18n';
 import CaptchaWidget from '../CaptchaWidget.vue';
 import ProfileFields from '../ProfileFields.vue';
 import { emptyProfileFields } from '../../utils/profileFields';
+import { fieldErrorKeys } from '../../utils/fieldErrors';
 
 export default defineComponent({
   name: 'RegistrationCard',
@@ -250,15 +251,8 @@ export default defineComponent({
             this.errorExists = 'error.registrationClosed';
             this.error = false;
           } else if (error.response?.status === 400) {
-            // DRF serializer errors: { field: ['key', ...] } or
-            // { field: 'key' } — every value is an i18n key. Dedupe
-            // (a pwned + common password trips two validators) and
-            // translate for display.
-            const data = (error.response.data || {}) as Record<
-              string,
-              string | string[]
-            >;
-            const keys = [...new Set(Object.values(data).flat())];
+            // DRF serializer errors, each an i18n key: translate for display.
+            const keys = fieldErrorKeys(error.response.data);
             this.validationErrors = keys.map(
               (key) => i18n.global.t(key) as string
             );

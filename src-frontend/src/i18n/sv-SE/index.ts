@@ -211,6 +211,9 @@ export default {
     pageTitle: 'Byt lösenord',
     success: 'Ditt nya lösenord har ändrats.',
     fail: 'Det uppstod ett fel vid ändring av lösenordet.',
+    currentPassword: 'Nuvarande lösenord',
+    newPassword: 'Nytt lösenord',
+    confirmNewPassword: 'Bekräfta nytt lösenord',
   },
   validation: {
     max30: 'Måste vara kortare än 30 tecken.',
