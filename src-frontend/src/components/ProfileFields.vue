@@ -15,7 +15,11 @@
     :autofocus="autofocus"
     :rules="rules('email', [validEmail])"
     @update:model-value="update('email', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('email')">
+      {{ lockedNote('email') }}
+    </q-tooltip>
+  </q-input>
 
   <slot name="after-email" />
 
@@ -27,7 +31,11 @@
     :label="label('firstName', $t('form.firstName'))"
     :rules="rules('firstName', [maxLength(30)])"
     @update:model-value="update('firstName', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('firstName')">
+      {{ lockedNote('firstName') }}
+    </q-tooltip>
+  </q-input>
 
   <q-input
     v-if="shown('lastName')"
@@ -37,7 +45,11 @@
     :label="label('lastName', $t('form.lastName'))"
     :rules="rules('lastName', [maxLength(30)])"
     @update:model-value="update('lastName', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('lastName')">
+      {{ lockedNote('lastName') }}
+    </q-tooltip>
+  </q-input>
 
   <q-input
     v-if="shown('screenName')"
@@ -47,7 +59,11 @@
     :label="label('screenName', $t('form.screenName'))"
     :rules="rules('screenName', [maxLength(30)])"
     @update:model-value="update('screenName', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('screenName')">
+      {{ lockedNote('screenName') }}
+    </q-tooltip>
+  </q-input>
 
   <q-input
     v-if="shown('phone')"
@@ -58,7 +74,11 @@
     :label="label('phone', $t('form.mobile'))"
     :rules="rules('phone', [validPhone])"
     @update:model-value="update('phone', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('phone')">
+      {{ lockedNote('phone') }}
+    </q-tooltip>
+  </q-input>
 
   <q-input
     v-if="shown('vehicleRegistrationPlate')"
@@ -70,7 +90,11 @@
     "
     :rules="rules('vehicleRegistrationPlate', [maxLength(30)])"
     @update:model-value="update('vehicleRegistrationPlate', $event)"
-  />
+  >
+    <q-tooltip v-if="lockedNote('vehicleRegistrationPlate')">
+      {{ lockedNote('vehicleRegistrationPlate') }}
+    </q-tooltip>
+  </q-input>
 
   <template v-if="shown('address')">
     <div :class="col('col-12')" class="text-subtitle2 q-mt-sm q-mb-sm">
@@ -96,7 +120,11 @@
         :rules="addressRules(part)"
         @filter="filterCountries"
         @update:model-value="updateAddress('country', $event)"
-      />
+      >
+        <q-tooltip v-if="lockedNote('address')">
+          {{ lockedNote('address') }}
+        </q-tooltip>
+      </q-select>
       <q-input
         v-else
         :model-value="address[part.key]"
@@ -105,7 +133,11 @@
         :label="addressLabel(part)"
         :rules="addressRules(part)"
         @update:model-value="updateAddress(part.key, $event)"
-      />
+      >
+        <q-tooltip v-if="lockedNote('address')">
+          {{ lockedNote('address') }}
+        </q-tooltip>
+      </q-input>
     </template>
   </template>
 </template>
@@ -238,26 +270,37 @@ export default defineComponent({
       return this.requiredLabel(text, this.required(key));
     },
     hint(key: ProfileFieldKey): string | undefined {
-      const mode = this.mode(key);
-      if (this.actor === 'admin' && mode === 'hidden') {
-        return this.$t('form.storedButHidden');
-      }
-      if (this.actor === 'member' && onlyAdminsEdit(mode)) {
-        return this.editable(key)
-          ? this.$t('form.fillInOnce')
-          : this.$t('form.onlyAdminsEdit');
+      if (
+        this.actor === 'member' &&
+        onlyAdminsEdit(this.mode(key)) &&
+        this.editable(key)
+      ) {
+        return this.$t('form.fillInOnce');
       }
       if (this.actor === 'signup' && key === 'vehicleRegistrationPlate') {
         return this.$t('form.vehicleRegistrationNote');
       }
       return undefined;
     },
+    // Why a field is read-only, shown in a tooltip on its dashed outline. The
+    // tooltip also opens on tap and on keyboard focus.
+    lockedNote(key: ProfileFieldKey): string | undefined {
+      if (this.editable(key)) return undefined;
+      return this.actor === 'admin'
+        ? this.$t('form.storedButHidden')
+        : this.$t('form.onlyAdminsEdit');
+    },
     inputProps(key: ProfileFieldKey): Record<string, unknown> {
+      const hint = key === 'address' ? undefined : this.hint(key);
       return {
+        // Keeps the hint off the field below it.
+        class: hint ? 'q-mb-sm' : '',
         outlined: !this.filled,
         filled: this.filled,
         readonly: !this.editable(key),
-        hint: key === 'address' ? undefined : this.hint(key),
+        hint,
+        // Keeps the gap below a field that has no rules or hint.
+        'bottom-slots': true,
         'lazy-rules': true,
       };
     },
