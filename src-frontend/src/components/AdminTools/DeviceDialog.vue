@@ -244,6 +244,7 @@
             >
               <template v-slot:top-right>
                 <q-input
+                  ref="searchInput"
                   v-model="filter"
                   outlined
                   dense
@@ -288,6 +289,8 @@ import { mapGetters, mapActions } from 'vuex';
 import formMixin from '@mixins/formMixin';
 import formatMixin from '@mixins/formatMixin';
 import SavedNotification from '@components/SavedNotification.vue';
+import { ref } from 'vue';
+import { useCtrlF } from 'src/composables/search';
 
 export default {
   emits: ['ok', 'cancel', 'hide'],
@@ -305,6 +308,11 @@ export default {
       default: '',
     },
     // ...your custom props
+  },
+  setup() {
+    const searchInput = ref(null);
+    useCtrlF(searchInput);
+    return { searchInput };
   },
   data() {
     return {

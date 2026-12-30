@@ -41,7 +41,7 @@ MemberMatters is an open source membership, billing and access control solution 
 
 ## Getting Started
 
-See the [getting started](/docs/GETTING_STARTED.md) instructions for how to run the MemberMatters software for your organisation. Once you've finished installing MemberMatters, your should read the [post installation steps](/docs/POST_INSTALL_STEPS.md) for important instructions on setting up and configuring your instance.
+See the [getting started](/docs/GETTING_STARTED.md) instructions for how to run the MemberMatters software for your organisation. Once you've finished installing MemberMatters, your should read the [post installation steps](/docs/POST_INSTALL_STEPS.md) for important instructions on setting up and configuring your instance. If you are upgrading an existing instance, read the [upgrade notes](/docs/UPGRADING.md) first.
 
 MemberMatters is production quality software and has been used by several makerspaces for over 5 years. However, as an open source project, we focus our limited resources on features and bug fixes so our documentation can always be improved. Please open an issue if you have any suggestions to make it better.
 
@@ -89,7 +89,9 @@ See the [screenshots](screenshots) folder for more screenshots.
 
 We use husky and lint-staged to manage pre commit hooks. The first thing you should do is run `npm install` in this
 directory. This installs and configures the pre commit hooks automatically. After doing this, you should see them run
-when you try to commit a file (for example, with `git commit -m "update thing"`).
+when you try to commit a file (for example, with `git commit -m "update thing"`). The hooks need Node 22.22.1 or newer
+on your PATH when you commit, so the frontend's Node (26, or a recent 22 or 24) works. On Node 18, every commit fails
+with `TypeError: util.styleText is not a function`.
 
 ### Development tip (dev server proxy)
 

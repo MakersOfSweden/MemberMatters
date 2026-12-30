@@ -29,6 +29,7 @@ export default {
     devices: 'Enheter',
     kiosks: 'Kiosks',
     pendingInvoices: 'Väntande fakturor',
+    billingIntegrity: 'Betalningskontroll',
     signupPreview: 'Signup Preview',
     manageDashboard: 'Dashboard Cards',
 
@@ -70,7 +71,6 @@ export default {
       'Det gick inte att ladda CAPTCHA — kontrollera din anslutning och försök igen.',
     accountAlreadyExists: 'Denna email används redan.',
     screenNameAlreadyExists: 'Detta användarnamn är redan taget.',
-    screenNameRequired: 'Ange ett användarnamn.',
     registrationClosed: 'Registrering är just nu stängd.',
     downloadFailed: 'Misslyckades att ladda hem filen.',
     requestFailed: 'Det har uppstått ett fel. Försök igen senare.',
@@ -93,6 +93,12 @@ export default {
     screenNameTooLong: 'Ditt användarnamn får vara högst 30 tecken.',
     mobileTooLong: 'Ditt mobilnummer får vara högst 16 tecken.',
     vehiclePlateTooLong: 'Ditt registreringsnummer får vara högst 30 tecken.',
+    fieldLocked:
+      'Vissa av dina uppgifter kan bara ändras av en administratör. Kontakta oss om du behöver uppdatera dem.',
+    invalidValue: 'Ett av de angivna värdena är inte giltigt.',
+    addressTooLong: 'En av adressraderna är för lång.',
+    addressIncomplete:
+      'Fyll i gatuadress, postnummer, ort och land, eller lämna adressen tom.',
     pageNotFound: 'Sidan kan inte hittas',
     noValue: 'Inget värde',
     noData: 'Ingen data hittas',
@@ -205,6 +211,9 @@ export default {
     pageTitle: 'Byt lösenord',
     success: 'Ditt nya lösenord har ändrats.',
     fail: 'Det uppstod ett fel vid ändring av lösenordet.',
+    currentPassword: 'Nuvarande lösenord',
+    newPassword: 'Nytt lösenord',
+    confirmNewPassword: 'Bekräfta nytt lösenord',
   },
   validation: {
     max30: 'Måste vara kortare än 30 tecken.',
@@ -215,6 +224,15 @@ export default {
     cannotBeEmpty: 'Detta fält kan inte vara tomt.',
     futureDate: 'Datum måste vara idag eller i framtiden.',
     tooMany: 'Max är {number}.',
+    rfidAlreadyInUse: 'Den här RFID-taggen är redan tilldelad {name}.',
+    rfidAlreadyInUseNoName:
+      'Den här RFID-taggen är redan tilldelad en annan medlem.',
+    rfidMustBeNumeric: 'En RFID-tagg får bara innehålla siffror (0-9).',
+    rfidTooLong: 'En RFID-tagg får vara högst {max} tecken lång.',
+    rfidNotSynced:
+      'Den här taggen uppfyller inte RFID-formatreglerna och skickas därför inte till passersystemets enheter.',
+    maxLength: 'Får vara högst {max} tecken.',
+    invalidCountry: 'Välj ett land i listan.',
   },
   tableHeading: {
     id: 'ID',
@@ -222,8 +240,9 @@ export default {
     screenName: 'Skärmnamn',
     rfid: 'RFID Tag',
     email: 'Email',
-    subscriptionStatus: 'Abonnemang Status',
+    subscriptionStatus: 'Abonnemangsstatus',
     status: 'Status',
+    membershipStatus: 'Medlemsstatus',
   },
   access: {
     adminDisabled: 'Your access has been disabled by an administrator.',
@@ -303,6 +322,17 @@ export default {
     vehicleRegistrationNote:
       'Fyll i ditt fordons registreringsnummer. Ange flera med mellanslag emellean. Vi använder detta för att hantera parkering.',
     excludeFromEmailExport: 'Uteslut från email exports',
+    address: 'Adress',
+    addressLine1: 'Gatuadress',
+    addressLine2: 'Adressrad 2',
+    postalCode: 'Postnummer',
+    city: 'Ort',
+    country: 'Land',
+    onlyAdminsEdit: 'Endast en administratör kan ändra detta.',
+    fillInOnce:
+      'Du kan fylla i detta en gång. Därefter kan endast en administratör ändra det.',
+    storedButHidden:
+      'Samlas inte längre in. Visas eftersom ett värde finns sparat.',
   },
   digitalId: {
     title: 'Digitalt ID',
@@ -452,6 +482,9 @@ export default {
     complete: 'Klart',
     pending: 'Väntar',
     required: 'Återstår',
+    stepsFilter: 'Steg',
+    any: 'Alla',
+    clearStepFilters: 'Rensa stegfilter',
   },
   adminTools: {
     title: 'Verktyg',
@@ -464,6 +497,11 @@ export default {
       'Klistra in i din email-app för att använda. Vi rekommenderar att skicka som BCC för att skydda dina medlemmars integritet. Exkluderade {n} @:member som har valt att avstå email exports.',
     exportCsv: 'Export CSV',
     exportOptions: 'Export Options',
+    listView: 'Listvy',
+    cardView: 'Kortvy',
+    sortBy: 'Sortera efter',
+    sortAscending: 'Stigande',
+    sortDescending: 'Fallande',
     filterOptions: 'Filter',
     searchMembers: 'Sök',
     all: 'Alla',
@@ -553,7 +591,7 @@ export default {
     memberState: 'Medlemsstatus',
     memberbucksTransactions: 'Spacebucks Transaktioner',
     subscriptionInfo: 'Abonnemang Info',
-    subscriptionStatus: 'Abonnemang Status',
+    subscriptionStatus: 'Abonnemangsstatus',
     subscriptionStatusString: {
       active: 'Aktiv',
       inactive: 'Inaktiv',
@@ -717,6 +755,8 @@ export default {
       'Du har redan ett nyckelkort registrerat. Kontakta oss om det behöver bytas.',
     alreadyInUse:
       'Det nyckelkortet är redan registrerat på en annan medlem. Dubbelkolla numret eller kontakta oss om du tror det är ett misstag.',
+    mustBeNumeric: 'Ditt nyckelkortsnummer får bara innehålla siffror (0-9).',
+    tooLong: 'Ditt nyckelkortsnummer får vara högst {max} tecken långt.',
   },
   tiers: {
     disabledFeature:

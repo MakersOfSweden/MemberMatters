@@ -11,6 +11,7 @@ api.stripe.com, instead of hanging or, worse, silently passing.
 
 import pytest
 from constance.test import override_config
+from django.conf import settings
 
 from tests.factories import PaymentPlanFactory, ProfileFactory
 
@@ -93,13 +94,26 @@ def stripe_event(monkeypatch):
     return _set
 
 
+class StripeObject(dict):
+    """A dict that also reads as attributes, like the stripe library's objects."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
+
+
 class StripeAPIRecorder:
-    """Records stripe.Invoice.* / stripe.Subscription.* calls made by handlers."""
+    """Records stripe.Invoice.* / stripe.Subscription.* / stripe.Customer.*
+    calls made by handlers."""
 
     def __init__(self):
         self.calls = []
         self.open_invoices = []
         self.invoices = {}
+        # Customer.retrieve answers from here, by ID.
+        self.customers = {}
         self.raise_on = {}
 
     def _record(self, name):
@@ -117,11 +131,16 @@ class StripeAPIRecorder:
 
         return _call
 
-    def _result(self, name, *args, **kwargs):
-        if name == "Invoice.list":
+    def _result(self, method, /, *args, **kwargs):
+        # Positional-only: Customer.create/modify take a `name` keyword.
+        if method == "Invoice.list":
             return _InvoiceList(self.open_invoices)
-        if name == "Invoice.retrieve":
+        if method == "Invoice.retrieve":
             return self.invoices.get(args[0], {})
+        if method == "Customer.retrieve":
+            return StripeObject(self.customers.get(args[0], {"id": args[0]}))
+        if method == "Customer.create":
+            return StripeObject({"id": "cus_created", **kwargs})
         return {}
 
     def names(self):
@@ -150,6 +169,9 @@ def stripe_api(monkeypatch):
         "Invoice.finalize_invoice",
         "Subscription.retrieve",
         "Subscription.delete",
+        "Customer.retrieve",
+        "Customer.create",
+        "Customer.modify",
     ):
         cls, method = target.split(".")
         monkeypatch.setattr(
@@ -196,11 +218,24 @@ def build_invoice(
     return data
 
 
-def build_event(event_type, obj, event_id="evt_test123", previous_attributes=None):
+def build_event(
+    event_type,
+    obj,
+    event_id="evt_test123",
+    previous_attributes=None,
+    api_version=None,
+):
+    """A webhook event, in the API version MemberMatters itself is pinned to
+    unless `api_version` says otherwise."""
     data = {"object": obj}
     if previous_attributes is not None:
         data["previous_attributes"] = previous_attributes
-    return {"id": event_id, "type": event_type, "data": data}
+    return {
+        "id": event_id,
+        "type": event_type,
+        "api_version": api_version or settings.STRIPE_API_VERSION,
+        "data": data,
+    }
 
 
 @pytest.fixture

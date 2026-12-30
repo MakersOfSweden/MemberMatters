@@ -42,8 +42,8 @@
           selectedMember.stateLocked
             ? 'positive'
             : canLockState
-            ? 'warning'
-            : 'grey-7'
+              ? 'warning'
+              : 'grey-7'
         "
         :label="
           selectedMember.stateLocked
@@ -101,10 +101,11 @@
             </q-item-section>
           </q-item>
 
-          <!-- Open the send sms modal -->
+          <!-- Open the send sms modal. The SMS goes to the saved number, and
+               none is sent while the phone field is hidden. -->
           <q-item
-            v-if="features.sms.enable"
-            :disable="profileForm.phone"
+            v-if="features.sms.enable && phoneShown"
+            :disable="!selectedMember.phone"
             v-close-popup
             clickable
             @click="openSmsModal"
@@ -141,100 +142,36 @@
           <h5 class="q-my-sm">
             {{ $t('adminTools.mainProfile') }}
           </h5>
-          <q-input
-            v-model="profileForm.email"
-            outlined
-            type="email"
-            :label="requiredLabel($t('form.email'))"
-            lazy-rules
-            :rules="[
-              (val) => validateEmail(val) || $t('validation.invalidEmail'),
-            ]"
-          />
-
-          <q-input
-            v-model="profileForm.rfidCard"
-            outlined
-            bottom-slots
-            :label="$t('form.rfidCard')"
-          />
-
-          <q-input
-            v-model="profileForm.firstName"
-            outlined
-            :label="requiredLabel($t('form.firstName'))"
-            lazy-rules
-            :rules="[
-              (val) => validateNotEmpty(val) || $t('validation.cannotBeEmpty'),
-            ]"
-          />
-
-          <q-input
-            v-model="profileForm.lastName"
-            outlined
-            :label="requiredLabel($t('form.lastName'))"
-            lazy-rules
-            :rules="[
-              (val) => validateNotEmpty(val) || $t('validation.cannotBeEmpty'),
-            ]"
-          />
-
-          <q-input
-            v-model="profileForm.phone"
-            outlined
-            type="tel"
-            :label="requiredLabel($t('form.mobile'))"
-            lazy-rules
-            :rules="[
-              (val) => validateNotEmpty(val) || $t('validation.cannotBeEmpty'),
-              (val) =>
-                validatePhone(val, phoneRegion) ||
-                $t('validation.invalidPhone'),
-            ]"
-          />
-
-          <q-input
-            v-model="profileForm.screenName"
-            outlined
-            :label="
-              requiredLabel(
-                $t('form.screenName'),
-                features?.signup?.requireScreenName !== false
-              )
-            "
-            lazy-rules
-            :rules="
-              features?.signup?.requireScreenName !== false
-                ? [
-                    (val) =>
-                      validateNotEmpty(val) || $t('validation.cannotBeEmpty'),
-                  ]
-                : []
-            "
-          />
-
-          <q-input
-            v-if="
-              features?.signup?.collectVehicleRegistrationPlate ||
-              profileForm.vehicleRegistrationPlate
-            "
-            v-model="profileForm.vehicleRegistrationPlate"
-            :disable="!features?.signup?.collectVehicleRegistrationPlate"
-            outlined
-            :label="$t('form.vehicleRegistrationPlate')"
-            lazy-rules
-            :rules="[(val) => validateMax30(val) || $t('validation.max30')]"
-          />
+          <profile-fields v-model="profileForm" actor="admin" :stored="stored">
+            <!-- Not one of the profile fields yet: see the to-do in
+                 memberportal/profile/profile_fields.py. -->
+            <template #after-email>
+              <q-input
+                v-model="profileForm.rfidCard"
+                outlined
+                bottom-slots
+                :label="$t('form.rfidCard')"
+                :hint="rfidLegacyHint"
+                lazy-rules
+                :rules="[
+                  (val) => checkRfidFormat(val),
+                  (val) => checkRfidInUse(val),
+                ]"
+              />
+            </template>
+          </profile-fields>
 
           <q-banner v-if="success" class="bg-positive text-white q-mt-md">
             {{ $t('form.saved') }}
           </q-banner>
 
           <q-banner
-            v-if="errorMessageKey"
+            v-if="errorMessages.length"
             class="bg-negative text-white q-mt-md"
           >
-            {{ $t(errorMessageKey) }}
+            <div v-for="error in errorMessages" :key="error.key">
+              {{ $t(error.key, error.params ?? {}) }}
+            </div>
           </q-banner>
 
           <q-banner
@@ -634,14 +571,21 @@ import formatMixin from '@mixins/formatMixin';
 import icons from '@icons';
 import { mapGetters } from 'vuex';
 import { MemberProfile } from 'types/member';
-import { defineComponent } from 'vue';
+import { errorKeys } from 'src/utils/profileErrors';
 import {
-  parsePhoneNumberFromString,
-  type CountryCode,
-} from 'libphonenumber-js';
+  RfidMessage,
+  rfidFormatMessage,
+  rfidInUseMessage,
+  rfidLegacyTagMessage,
+  rfidSaveErrorMessage,
+} from '../../../utils/rfid';
+import { defineComponent } from 'vue';
+import ProfileFields from '@components/ProfileFields.vue';
+import { emptyProfileFields, fieldMode } from 'src/utils/profileFields';
 
 export default defineComponent({
   name: 'MemberProfileTab',
+  components: { ProfileFields },
   mixins: [formMixin, formatMixin],
   props: {
     member: {
@@ -664,20 +608,13 @@ export default defineComponent({
       },
       welcomeLoading: false,
       ensureStripeLoading: false,
-      profileForm: {
-        email: '',
-        rfidCard: '',
-        firstName: '',
-        lastName: '',
-        phone: '',
-        screenName: '',
-        vehicleRegistrationPlate: '',
-      },
+      // The profile fields, plus the access card, which isn't one of them.
+      profileForm: { ...emptyProfileFields(), rfidCard: '' },
       initialFormSnapshot: '',
       saving: false,
       success: false,
       genericError: false,
-      errorMessageKey: null as string | null,
+      errorMessages: [] as RfidMessage[],
       smsSendLoading: false,
       smsModalIsOpen: false,
       smsBody: '',
@@ -687,53 +624,65 @@ export default defineComponent({
     this.loadInitialForm();
   },
   methods: {
-    // Normalise a phone number to E.164 using the region computed
-    // above; returns the original string if it can't be parsed (the
-    // backend will then reject it).
-    toE164Phone(value: string): string {
-      if (!value) return value;
-      return (
-        parsePhoneNumberFromString(
-          value,
-          this.phoneRegion as CountryCode
-        )?.format('E.164') ?? value
-      );
+    // The RFID format rules. The member's existing tag is exempt, as on the
+    // backend, so a tag from before the rules were turned on doesn't block
+    // saving their other details.
+    checkRfidFormat(val: string): true | string {
+      if ((val ?? '').trim() === (this.selectedMember.rfid ?? '')) return true;
+      const message = rfidFormatMessage(val, this.features?.rfid);
+      return message ? this.$t(message.key, message.params ?? {}) : true;
+    },
+    // Async field rule: flag a tag another member already holds while the
+    // admin is still editing. The save re-checks, so a failed lookup lets the
+    // value through rather than blocking the form.
+    async checkRfidInUse(val: string): Promise<true | string> {
+      const rfid = (val ?? '').trim();
+      if (!rfid) return true;
+      // Wait for typing to pause. Quasar only uses the latest rule's result,
+      // so a lookup for a value that has since changed can be skipped.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (val !== this.profileForm.rfidCard) return true;
+      try {
+        const { data } = await this.$axios.post('/api/admin/rfid-in-use/', {
+          rfid,
+          excludeMemberId: this.member.id,
+        });
+        const message = rfidInUseMessage(data);
+        return message ? this.$t(message.key, message.params ?? {}) : true;
+      } catch {
+        return true;
+      }
     },
     loadInitialForm() {
-      this.profileForm.email = this.selectedMember.email ?? '';
-      this.profileForm.rfidCard = this.selectedMember.rfid ?? '';
-      this.profileForm.firstName = this.selectedMember.name?.first ?? '';
-      this.profileForm.lastName = this.selectedMember.name?.last ?? '';
-      this.profileForm.phone = this.selectedMember.phone ?? '';
-      this.profileForm.screenName = this.selectedMember.screenName ?? '';
-      this.profileForm.vehicleRegistrationPlate =
-        this.selectedMember.vehicleRegistrationPlate ?? '';
+      this.profileForm = {
+        ...this.stored,
+        address: { ...this.stored.address },
+        rfidCard: this.selectedMember.rfid ?? '',
+      };
       this.initialFormSnapshot = JSON.stringify(this.profileForm);
     },
     onSubmit() {
       this.success = false;
       this.genericError = false;
-      this.errorMessageKey = null;
+      this.errorMessages = [];
       this.saving = true;
 
       this.$axios
-        .put(`/api/admin/members/${this.member.id}/profile/`, {
-          ...this.profileForm,
-          phone: this.toE164Phone(this.profileForm.phone),
-          excludeFromEmailExport: this.selectedMember.excludeFromEmailExport,
-        })
+        // The backend stores the phone number in E.164 and keeps hidden
+        // fields as stored.
+        .put(`/api/admin/members/${this.member.id}/profile/`, this.profileForm)
         .then(() => {
           this.success = true;
           this.$emit('memberUpdated');
         })
         .catch((err) => {
-          const message = err?.response?.data?.message;
-          const status = err?.response?.status;
-          if ((status === 409 || status === 400) && message) {
-            this.errorMessageKey = message;
-          } else {
-            this.genericError = true;
-          }
+          // An RFID collision names the member holding the tag; a tag that
+          // is too long names the length cap.
+          const rfidMessage = rfidSaveErrorMessage(err?.response?.data);
+          this.errorMessages = rfidMessage
+            ? [rfidMessage]
+            : errorKeys(err?.response).map((key) => ({ key }));
+          this.genericError = this.errorMessages.length === 0;
         })
         .finally(() => {
           this.saving = false;
@@ -882,25 +831,19 @@ export default defineComponent({
         });
     },
     optOutEmailExport() {
+      // Only the flag is sent, so unsaved edits in the profile form are
+      // neither saved nor needed for the toggle to work.
       this.$axios
-        .put(`/api/admin/members/${this.member.id}/profile/`, {
+        .post(`/api/admin/members/${this.member.id}/email-export/`, {
           excludeFromEmailExport: !this.selectedMember.excludeFromEmailExport,
-          ...this.profileForm,
-          phone: this.toE164Phone(this.profileForm.phone),
         })
         .then(() => {
           this.$emit('memberUpdated');
         })
-        .catch((err) => {
-          const message = err?.response?.data?.message;
-          const status = err?.response?.status;
-          const key =
-            (status === 409 || status === 400) && message
-              ? message
-              : 'error.requestFailed';
+        .catch(() => {
           this.$q.dialog({
             title: this.$t('error.error'),
-            message: this.$t(key),
+            message: this.$t('error.requestFailed'),
           });
         });
     },
@@ -943,12 +886,34 @@ export default defineComponent({
   },
   computed: {
     ...mapGetters('config', ['siteLocaleCurrency', 'features']),
-    // Match backend: parse national-format with PROFILE_DEFAULT_PHONE_REGION.
-    phoneRegion(): string {
-      return (this as any).features?.signup?.defaultPhoneRegion || 'AU';
+    // Why the member's existing tag isn't reaching the doors, if it breaks
+    // the RFID format rules.
+    rfidLegacyHint(): string | undefined {
+      const message = rfidLegacyTagMessage(
+        this.selectedMember.rfid,
+        this.profileForm.rfidCard,
+        this.features?.rfid
+      );
+      return message ? this.$t(message.key) : undefined;
     },
     selectedMember(): MemberProfile {
       return this.member as MemberProfile;
+    },
+    // The member's saved profile fields, as ProfileFields takes them.
+    stored() {
+      const member = this.selectedMember;
+      return {
+        email: member.email ?? '',
+        firstName: member.name?.first ?? '',
+        lastName: member.name?.last ?? '',
+        phone: member.phone ?? '',
+        screenName: member.screenName ?? '',
+        vehicleRegistrationPlate: member.vehicleRegistrationPlate ?? '',
+        address: { ...(member.address ?? {}) },
+      };
+    },
+    phoneShown(): boolean {
+      return fieldMode(this.features, 'phone') !== 'hidden';
     },
     // The state lock only guards against automated activation, so it is
     // offered exactly while a member is not active. A live subscription is
@@ -989,7 +954,7 @@ export default defineComponent({
         if (!this.isDirty) return;
         this.success = false;
         this.genericError = false;
-        this.errorMessageKey = null;
+        this.errorMessages = [];
       },
     },
   },

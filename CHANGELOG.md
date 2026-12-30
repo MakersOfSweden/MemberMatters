@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v5.0.0] - Unreleased
+
+This release moves the portal to Django 5.2 LTS and a current frontend toolchain, and adds a setting for each member profile field, a nightly check of your billing against Stripe, and a reworked members page.
+
+Read [docs/UPGRADING.md](/docs/UPGRADING.md) before upgrading. If you take payments through Stripe, your webhook endpoint may have to move to a newer API version **before** you upgrade, or payments stop being recorded. Database servers and reverse proxies have new requirements too.
+
+### Added
+
+- A setting for each member profile field (email, name, phone, screen name, vehicle plate and address), which decides whether it's hidden, optional or required, and whether members can change it after signup
+- An optional postal address on member profiles
+- Billing Integrity screen under Admin Tools: a nightly check that compares every membership subscription with Stripe, lists the differences and emails the admin about critical ones. It never changes anything
+- Profile edits are copied to the member's Stripe customer, unless the detail was changed in Stripe directly, in which case the admin gets an email
+- Card view, sorting and per-step filters on the members and signup progress lists, and a choice of which columns a CSV export includes and whether it leaves out members who opted out of email exports
+- Settings to accept only numeric RFID tags and to limit their length, for door controllers that can't read other tags (thanks @theguruat12)
+- Giving a member an RFID tag that is already in use shows who holds it (thanks @theguruat12)
+- Ctrl/Cmd+F goes to the search box on every page with a searchable table (thanks @theguruat12)
+
+### Updated
+
+- Django 3.2 to 5.2 LTS, with matching versions of the libraries around it. PostgreSQL 14, MySQL 8.0.11 or MariaDB 10.5 is now the minimum
+- Stripe API version 2025-09-30.clover. Webhook events are only accepted in Stripe's clover and dahlia versions
+- Frontend on Vue 3.5, Quasar's current build tools and Node 26. Members need a browser from 2022 or later
+- Kiosk app on Electron 44, which needs a 64-bit system
+- Material Design Icons 7, which removes some icons that dashboard cards may use
+- Members and Signup Progress are now two tabs of one page
+- Changing a password follows the same rules as signup and lists the rules a rejected one breaks. Changing and resetting also refuse a password too similar to the member's name (thanks @theguruat12)
+- Required profile fields are checked on every profile edit, by members and admins, not only at signup
+- Dates follow the language of the member's browser (thanks @theguruat12)
+- Services that members sign in to through the portal get the member's full name when there is no screen name to show
+
+### Removed
+
+- The iOS and Android app and the installable web app (PWA)
+- The settings `MEMBER_CAN_EDIT_BASIC_DETAILS`, `MEMBER_CAN_EDIT_EMAIL`, `REQUIRE_SCREEN_NAME` and `COLLECT_VEHICLE_REGISTRATION_PLATE`, replaced by the profile field settings. Your choices are carried over
+
+### Fixed
+
+- Export CSV on the members page never downloaded a file
+- Send SMS in Admin Tools was turned off for members with a phone number, and on for those without
+- Saving a profile or swiping a card at the same moment as a Stripe event could undo the billing change
+- With a wrong `STRIPE_WEBHOOK_SECRET`, Stripe showed webhook events as delivered although the portal had rejected them. They now show as failed, and Stripe retries them
+- The payment agreement at signup said "every month" for plans billed every few months
+
 ## [v4.0.0] - 2026-10-11
 
 This release gathers the development Linköping Makerspace has done since v3.8.0 into one versioned release, to get back to a proper structure: changes go through `dev`, and each version is released with a changelog entry and upgrade notes. It keeps Django 3.2 and the current frontend, which makes it a checkpoint: upgrade to it, check that everything works, and then move on to the coming v5.0.0, which moves to Django 5.2 and a new frontend toolchain.

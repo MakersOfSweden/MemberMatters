@@ -110,6 +110,7 @@
         >
           <template v-slot:top-right>
             <q-input
+              ref="searchInput"
               v-model="filter"
               outlined
               dense
@@ -347,13 +348,15 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { useStore } from 'vuex';
 import { AxiosResponse } from 'axios';
 import { api } from 'boot/axios';
 import icons from '../../icons';
 import formatMixin from '../../mixins/formatMixin';
 import formMixin from '../../mixins/formMixin';
+import type { QInput } from 'quasar';
+import { useCtrlF } from 'src/composables/search';
 
 export default defineComponent({
   name: 'ManageTier',
@@ -362,8 +365,12 @@ export default defineComponent({
     const store = useStore();
     const getTiers = () => store.dispatch('adminTools/getTiers');
 
+    const searchInput = ref<QInput | null>(null);
+    useCtrlF(searchInput);
+
     return {
       getTiers,
+      searchInput,
     };
   },
   data() {
@@ -447,16 +454,16 @@ export default defineComponent({
             return;
           }
           this.$q.dialog({
-            title: this.$tc('error.error'),
-            message: this.$tc('error.requestFailed'),
+            title: this.$t('error.error'),
+            message: this.$t('error.requestFailed'),
           });
         });
     },
     removeTier() {
       this.$q
         .dialog({
-          title: this.$tc('confirmAction'),
-          message: this.$tc('confirmRemove'),
+          title: this.$t('confirmAction'),
+          message: this.$t('confirmRemove'),
           cancel: true,
           persistent: true,
         })
@@ -468,8 +475,8 @@ export default defineComponent({
             })
             .catch(() => {
               this.$q.dialog({
-                title: this.$tc('error.error'),
-                message: this.$tc('error.requestFailed'),
+                title: this.$t('error.error'),
+                message: this.$t('error.requestFailed'),
               });
             });
         });
@@ -519,8 +526,8 @@ export default defineComponent({
         })
         .catch(() => {
           this.$q.dialog({
-            title: this.$tc('error.error'),
-            message: this.$tc('error.requestFailed'),
+            title: this.$t('error.error'),
+            message: this.$t('error.requestFailed'),
           });
         });
     },
@@ -555,8 +562,8 @@ export default defineComponent({
     removePlan() {
       this.$q
         .dialog({
-          title: this.$tc('confirmAction'),
-          message: this.$tc('confirmRemove'),
+          title: this.$t('confirmAction'),
+          message: this.$t('confirmRemove'),
           cancel: true,
           persistent: true,
         })
@@ -569,8 +576,8 @@ export default defineComponent({
             })
             .catch(() => {
               this.$q.dialog({
-                title: this.$tc('error.error'),
-                message: this.$tc('error.requestFailed'),
+                title: this.$t('error.error'),
+                message: this.$t('error.requestFailed'),
               });
             });
         });

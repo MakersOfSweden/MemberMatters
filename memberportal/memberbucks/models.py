@@ -45,7 +45,7 @@ class MemberBucks(ExportModelOperationsMixin("memberbucks"), models.Model):
             "amount__sum"
         ]
         self.user.profile.memberbucks_balance = round(balance, 2)
-        self.user.profile.save()
+        self.user.profile.save(update_fields=["memberbucks_balance"])
 
     def get_transaction_display(self):
         return {

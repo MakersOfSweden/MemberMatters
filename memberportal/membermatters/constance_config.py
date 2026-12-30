@@ -1,5 +1,13 @@
 from collections import OrderedDict
 
+from profile.profile_fields import (
+    ALL_MODES,
+    HIDDEN,
+    IDENTITY_MODES,
+    REQUIRED,
+    mode_choices,
+)
+
 # Languages member emails can be written in. The codes match the frontend's
 # locales. Each one other than English needs a catalog under memberportal/locale/.
 EMAIL_LANGUAGES = (("en-AU", "English"), ("sv-SE", "Svenska"))
@@ -9,7 +17,32 @@ CONSTANCE_ADDITIONAL_FIELDS = {
         "django.forms.fields.ChoiceField",
         {"widget": "django.forms.Select", "choices": EMAIL_LANGUAGES},
     ],
+    # The PROFILE_FIELD_* settings; the values are explained in
+    # profile/profile_fields.py.
+    "profile_identity_field_mode": [
+        "django.forms.fields.ChoiceField",
+        {"widget": "django.forms.Select", "choices": mode_choices(IDENTITY_MODES)},
+    ],
+    "profile_field_mode": [
+        "django.forms.fields.ChoiceField",
+        {"widget": "django.forms.Select", "choices": mode_choices(ALL_MODES)},
+    ],
 }
+
+# Help text shared by the PROFILE_FIELD_* settings.
+_IDENTITY_FIELD_MODES_HELP = (
+    " Required: members must fill it in and can change it, but not clear it. "
+    "Required, only admins edit: members fill it in at signup; after that only "
+    "admins can change it."
+)
+_FIELD_MODES_HELP = (
+    " Hidden: not asked for; anything already stored is kept and shown only to "
+    "admins. Optional: members may leave it blank and can change it. Optional, "
+    "only admins edit: members may fill it in once while it is empty; after "
+    "that only admins can change it. Required: members must fill it in and can "
+    "change it, but not clear it. Required, only admins edit: members must fill "
+    "it in once; after that only admins can change it."
+)
 
 CONSTANCE_CONFIG = {
     # General site info
@@ -117,7 +150,7 @@ CONSTANCE_CONFIG = {
     ),
     "CAPTCHA_ALLOWED_HOSTNAMES": (
         "",
-        "[Optional] Comma-separated hostnames the CAPTCHA token may be solved on (e.g. 'portal.example.org'). Leave EMPTY to skip hostname checking — needed so native builds whose WebView origin is 'localhost' keep working. When set, a token whose verified hostname isn't listed is rejected, blocking tokens farmed on a clone site that embeds your public site key.",
+        "[Optional] Comma-separated hostnames the CAPTCHA token may be solved on (e.g. 'portal.example.org'). When set, a token whose verified hostname isn't listed is rejected, blocking tokens farmed on a clone site that embeds your public site key. Leave empty to skip hostname checking.",
     ),
     # Stripe config
     "ENABLE_STRIPE": (True, "Enable use of Stripe for payments."),
@@ -168,6 +201,20 @@ CONSTANCE_CONFIG = {
         "Optional note displayed to members when they select invoice billing during signup. "
         "Use this for additional payment instructions, bank details, or other information. "
         "Leave empty to hide.",
+    ),
+    "BILLING_AUDIT_ENABLED": (
+        True,
+        "Run the nightly billing check, which compares every membership "
+        "subscription with Stripe and emails EMAIL_ADMIN about any drift. It "
+        "only reports: it never changes a member or anything in Stripe. Runs "
+        "only when ENABLE_STRIPE_MEMBERSHIP_PAYMENTS is on and needs Celery, "
+        "or a cron job running manage.py check_stripe_drift.",
+    ),
+    "BILLING_AUDIT_MAX_RPS": (
+        5,
+        "The most Stripe requests per second the billing check may make. "
+        "Stripe allows 100 in live mode and 25 in test mode, shared with "
+        "everything else the site does.",
     ),
     # ==== Membership Status Card ====
     "ENABLE_MEMBERSHIP_STATUS_CARD": (
@@ -372,13 +419,13 @@ CONSTANCE_CONFIG = {
         True,
         "If true, members can enter their own RFID card during signup. If false, they will be prompted to contact an admin (displayed during signup if REQUIRE_ACCESS_CARD == True).",
     ),
-    "COLLECT_VEHICLE_REGISTRATION_PLATE": (
+    "RFID_NUMERIC_ONLY": (
         False,
-        "Display a field that collects the member's vehicle registration plate on signup & in the profile page.",
+        "Only accept RFID tags made of digits (0-9). Turn this on if your door controllers parse tags as numbers (e.g. 26-bit Wiegand). When on, the member profile editor and signup refuse other tags, and any that don't fit (e.g. existing ones, or ones set in the Django admin or a CSV import) are left out of device tag syncs and logged, instead of breaking the sync. Leave off for readers that use hex IDs.",
     ),
-    "REQUIRE_SCREEN_NAME": (
-        True,
-        "If true, members must enter a screen name / nickname during signup. If false, the field is optional.",
+    "RFID_MAX_LENGTH": (
+        0,
+        "The most characters an RFID tag may have, e.g. 8 for 26-bit Wiegand (with RFID_NUMERIC_ONLY) or 14 for 7-byte MIFARE UIDs in hex. The member profile editor and signup refuse longer tags, and any that get in another way are left out of device tag syncs and logged. 0 means no limit beyond the database's 20 characters.",
     ),
     "FORCE_SIGNUP_COMPLETION": (
         True,
@@ -396,13 +443,43 @@ CONSTANCE_CONFIG = {
         "",
         "Message shown on the registration page (and as a popup from the login page) when ENABLE_REGISTRATION is false.",
     ),
-    "MEMBER_CAN_EDIT_BASIC_DETAILS": (
-        True,
-        "If true, members can edit their own email, first/last name, and phone number on the profile page. If false, those fields become read-only and members must contact an admin to change them. Useful as a safeguard against unintentional edits.",
+    "PROFILE_FIELD_EMAIL": (
+        REQUIRED,
+        "How members' email addresses are handled. The email is the login, so it "
+        "is always required." + _IDENTITY_FIELD_MODES_HELP,
+        "profile_identity_field_mode",
     ),
-    "MEMBER_CAN_EDIT_EMAIL": (
-        True,
-        "If true, members can change their own email address on the profile page (subject to MEMBER_CAN_EDIT_BASIC_DETAILS also being true). If false, the email field is locked and members must contact an admin to change it. Name and phone editing are unaffected by this setting.",
+    "PROFILE_FIELD_NAME": (
+        REQUIRED,
+        "How members' first and last names are handled. Names are always "
+        "required." + _IDENTITY_FIELD_MODES_HELP,
+        "profile_identity_field_mode",
+    ),
+    "PROFILE_FIELD_PHONE": (
+        REQUIRED,
+        "How members' phone numbers are handled. No SMS is sent while this is "
+        "hidden." + _FIELD_MODES_HELP,
+        "profile_field_mode",
+    ),
+    "PROFILE_FIELD_SCREEN_NAME": (
+        REQUIRED,
+        "How members' screen names (nicknames) are handled. Where there is no "
+        "screen name to show, the first and last name are used instead, for "
+        "example as the username in Discourse and other services members sign "
+        "in to through the portal." + _FIELD_MODES_HELP,
+        "profile_field_mode",
+    ),
+    "PROFILE_FIELD_VEHICLE_PLATE": (
+        HIDDEN,
+        "How members' vehicle registration plates are handled." + _FIELD_MODES_HELP,
+        "profile_field_mode",
+    ),
+    "PROFILE_FIELD_ADDRESS": (
+        HIDDEN,
+        "How members' postal addresses are handled. An address has a street, an "
+        "optional second line, a postal code, a city and a country."
+        + _FIELD_MODES_HELP,
+        "profile_field_mode",
     ),
     "PROFILE_DEFAULT_PHONE_REGION": (
         "AU",
@@ -578,8 +655,8 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "MIN_INDUCTION_SCORE",
                 "REQUIRE_ACCESS_CARD",
                 "MEMBER_CAN_ENTER_ACCESS_CARD",
-                "COLLECT_VEHICLE_REGISTRATION_PLATE",
-                "REQUIRE_SCREEN_NAME",
+                "RFID_NUMERIC_ONLY",
+                "RFID_MAX_LENGTH",
                 "SIGNUP_REQUIRE_PRIVACY_CONSENT",
                 "SIGNUP_PRIVACY_POLICY_URL",
                 "SIGNUP_PRIVACY_POLICY_TEXT",
@@ -591,8 +668,12 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
         (
             "Member Profile",
             (
-                "MEMBER_CAN_EDIT_BASIC_DETAILS",
-                "MEMBER_CAN_EDIT_EMAIL",
+                "PROFILE_FIELD_EMAIL",
+                "PROFILE_FIELD_NAME",
+                "PROFILE_FIELD_PHONE",
+                "PROFILE_FIELD_SCREEN_NAME",
+                "PROFILE_FIELD_VEHICLE_PLATE",
+                "PROFILE_FIELD_ADDRESS",
                 "PROFILE_DEFAULT_PHONE_REGION",
             ),
         ),
@@ -638,6 +719,8 @@ CONSTANCE_CONFIG_FIELDSETS = OrderedDict(
                 "ENABLE_INVOICE_BILLING",
                 "INVOICE_DAYS_UNTIL_DUE",
                 "INVOICE_BILLING_NOTE",
+                "BILLING_AUDIT_ENABLED",
+                "BILLING_AUDIT_MAX_RPS",
             ),
         ),
         (

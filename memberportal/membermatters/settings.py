@@ -42,11 +42,21 @@ DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 # this allows the frontend dev server to talk to the dev server
 CORS_ALLOW_ALL_ORIGINS = True
 
+# The frontend dev server proxies /admin and /openid with changeOrigin, so the
+# Host Django sees is not the browser's Origin and CSRF would reject the POST.
+CSRF_TRUSTED_ORIGINS = ["http://localhost:8080", "http://127.0.0.1:8080"]
+
 if os.environ.get("MM_ENV") == "Production":
     from django.core.exceptions import ImproperlyConfigured
 
     ENVIRONMENT = "Production"
     CORS_ALLOW_ALL_ORIGINS = False
+    # No extra trusted origins in production, and deliberately no
+    # MM_CSRF_TRUSTED_ORIGINS to add some. Django checks each POST's Origin
+    # against the scheme and host it is serving, so a reverse proxy has to
+    # forward the Host header (with any port) and X-Forwarded-Proto instead.
+    # See docs/UPGRADING.md.
+    CSRF_TRUSTED_ORIGINS = []
     DEBUG = False
 
     # Refuse to boot in production with the bundled dev SECRET_KEY. JWTs
@@ -68,8 +78,9 @@ if os.environ.get("MM_ENV") == "Production":
 
 # Application definition
 INSTALLED_APPS = [
+    # Provides the ASGI runserver, and has to come before staticfiles.
+    "daphne",
     "constance",
-    "constance.backends.database",
     "django_prometheus",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -91,6 +102,7 @@ INSTALLED_APPS = [
     "api_admin_tools",
     "api_billing",
     "api_metrics",
+    "integrity",
     "corsheaders",
     "rest_framework",
     "rest_framework_api_key",
@@ -350,6 +362,10 @@ LOGGING = {
             "propagate": False,
         },
         "daphne": {"handlers": ["console", "file"], "level": "WARNING"},
+        # Named only so disable_existing_loggers leaves Celery's own loggers on:
+        # a worker that fails to start reports why through them, and otherwise
+        # exits without a word. The worker gives them its handler and level.
+        "celery": {},
     },
 }
 
@@ -418,7 +434,6 @@ LANGUAGE_CODE = os.getenv("MM_LANGUAGE_CODE", "en-au")
 
 TIME_ZONE = os.getenv("MM_TIME_ZONE", "Australia/Brisbane")
 USE_I18N = True
-USE_L10N = True
 USE_TZ = True
 
 # Only emails are translated by the project itself; see services/email_i18n.py.
@@ -442,8 +457,26 @@ CELERY_RESULT_BACKEND = "django-db"
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BROKER_URL = os.getenv("MM_REDIS_HOST")
 
+# Stripe API version every request to Stripe is sent with (applied in
+# api_billing/apps.py), instead of the stripe library's default, so a library
+# upgrade can't change the shape of Stripe's responses without anyone noticing.
+# Moving to a new version means checking the code against Stripe's changelog
+# for every version in between.
+STRIPE_API_VERSION = "2025-09-30.clover"
+
+# Stripe major API releases (the twice-yearly ones that can break things) that
+# webhook events are accepted in. Stripe keeps the monthly versions within a
+# major compatible with it, so 2025-10-29.clover counts as clover. Events in
+# any other version are rejected with an alert (api_billing/views.py). Keep
+# this to the major of STRIPE_API_VERSION plus at most one newer, so an
+# install can move its webhook endpoint ahead of the code.
+STRIPE_WEBHOOK_API_MAJORS = ["clover", "dahlia"]
+
 # Django constance configuration
-CONSTANCE_BACKEND = "membermatters.constance_backend.DatabaseBackend"
+# Until 4.0 this backend treated a failed read as a missing setting, so the
+# portal stored the default over the real value (jazzband/django-constance#348).
+# MemberMatters had its own copy with that fixed, which is no longer needed.
+CONSTANCE_BACKEND = "constance.backends.database.DatabaseBackend"
 CONSTANCE_CONFIG = CONSTANCE_CONFIG
 CONSTANCE_CONFIG_FIELDSETS = CONSTANCE_CONFIG_FIELDSETS
 CONSTANCE_ADDITIONAL_FIELDS = CONSTANCE_ADDITIONAL_FIELDS

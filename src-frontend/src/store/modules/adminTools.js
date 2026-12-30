@@ -2,6 +2,34 @@
 import { i18n } from 'boot/i18n';
 import { api } from 'boot/axios';
 
+// The admin members page's list/card choice is a per-device preference, so it
+// outlives the session. Storage can be missing or throw (private windows,
+// blocked site data); the page then just picks a default again.
+const MEMBERS_VIEW_KEY = 'mm.adminMembersView';
+
+function loadMembersView() {
+  try {
+    const stored = window.localStorage.getItem(MEMBERS_VIEW_KEY);
+    return stored === 'list' || stored === 'grid' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMembersView(view) {
+  try {
+    window.localStorage.setItem(MEMBERS_VIEW_KEY, view);
+  } catch {
+    // Not persisted; the choice still holds for this session.
+  }
+}
+
+// The lists hand QTable rows they have already filtered, so QTable never sees
+// a filter change and stays on whatever page it was on.
+function firstPage(pagination) {
+  return { ...pagination, page: 1 };
+}
+
 export default {
   namespaced: true,
   state: {
@@ -17,10 +45,24 @@ export default {
     membersState: 'all',
     // rowsPerPage default depends on screen size, so MembersList sets it.
     membersPagination: {
-      sortBy: 'date',
-      descending: true,
+      sortBy: 'name',
+      descending: false,
       page: 1,
       rowsPerPage: null,
+    },
+    // 'members' or 'signup'; kept so the back button from a member returns
+    // to the tab it was opened from.
+    membersTab: 'members',
+    // 'list', 'grid', or null until the members page picks a default.
+    membersView: loadMembersView(),
+    signupState: 'all',
+    // { [step]: 'complete' | 'pending' | 'outstanding' }; absent means any.
+    signupStepFilters: {},
+    signupPagination: {
+      sortBy: 'registered',
+      descending: false,
+      page: 1,
+      rowsPerPage: 15,
     },
   },
   getters: {
@@ -34,6 +76,11 @@ export default {
     membersFilter: (state) => state.membersFilter,
     membersState: (state) => state.membersState,
     membersPagination: (state) => state.membersPagination,
+    membersTab: (state) => state.membersTab,
+    membersView: (state) => state.membersView,
+    signupState: (state) => state.signupState,
+    signupStepFilters: (state) => state.signupStepFilters,
+    signupPagination: (state) => state.signupPagination,
   },
   mutations: {
     setMeetings(state, payload) {
@@ -57,14 +104,36 @@ export default {
     setTiers(state, payload) {
       state.tiers = payload;
     },
+    // The search box is shared by both tabs.
     setMembersFilter(state, payload) {
       state.membersFilter = payload;
+      state.membersPagination = firstPage(state.membersPagination);
+      state.signupPagination = firstPage(state.signupPagination);
     },
     setMembersState(state, payload) {
       state.membersState = payload;
+      state.membersPagination = firstPage(state.membersPagination);
     },
     setMembersPagination(state, payload) {
       state.membersPagination = payload;
+    },
+    setMembersTab(state, payload) {
+      state.membersTab = payload;
+    },
+    setMembersView(state, payload) {
+      state.membersView = payload;
+      saveMembersView(payload);
+    },
+    setSignupState(state, payload) {
+      state.signupState = payload;
+      state.signupPagination = firstPage(state.signupPagination);
+    },
+    setSignupStepFilters(state, payload) {
+      state.signupStepFilters = payload;
+      state.signupPagination = firstPage(state.signupPagination);
+    },
+    setSignupPagination(state, payload) {
+      state.signupPagination = payload;
     },
   },
   actions: {

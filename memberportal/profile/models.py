@@ -1,7 +1,6 @@
 from django.db import models, transaction
 from django.utils import timezone
-from datetime import timedelta, datetime
-import pytz
+from datetime import timedelta
 from django.utils.translation import gettext
 from django.contrib.auth.models import (
     BaseUserManager,
@@ -27,11 +26,12 @@ from services.email_i18n import (
 )
 from services import sms
 from sentry_sdk import capture_exception
+from membermatters.fields import Char32UUIDField
+from profile.profile_fields import FIELDS, HIDDEN, field_mode
 from django_prometheus.models import ExportModelOperationsMixin
 
 logger = logging.getLogger("profile")
 
-utc = pytz.UTC
 
 LOG_TYPES = (
     ("generic", "Generic Event"),
@@ -187,7 +187,7 @@ class User(ExportModelOperationsMixin("user"), AbstractBaseUser, PermissionsMixi
     )
     id = models.AutoField(primary_key=True)
     email_verified = models.BooleanField(default=True)
-    password_reset_key = models.UUIDField(default=None, blank=True, null=True)
+    password_reset_key = Char32UUIDField(default=None, blank=True, null=True)
     password_reset_expire = models.DateTimeField(default=None, blank=True, null=True)
     staff = models.BooleanField(default=False)  # an admin user for the portal
     admin = models.BooleanField(default=False)  # a portal superuser
@@ -475,11 +475,11 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile"
     )
-    digital_id_token = models.UUIDField(
+    digital_id_token = Char32UUIDField(
         "Digital ID Token", default=uuid.uuid4, null=True, blank=True
     )
     digital_id_token_expire = models.DateTimeField(
-        editable=False, default=datetime.now, null=True, blank=True
+        editable=False, default=timezone.now, null=True, blank=True
     )
     created = models.DateTimeField(editable=False)
     modified = models.DateTimeField()
@@ -500,6 +500,9 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     phone = models.CharField(validators=[phone_regex], max_length=16, blank=True)
     state = models.CharField(max_length=11, default="noob", choices=STATES)
     vehicle_registration_plate = models.CharField(max_length=30, blank=True, null=True)
+    # {"line1", "line2", "postal_code", "city", "country"}, only the parts that
+    # are filled in; {} for none. See ADDRESS_PARTS in profile_fields.py.
+    address = models.JSONField("Address", default=dict, blank=True)
 
     membership_plan = models.ForeignKey(
         PaymentPlan,
@@ -572,7 +575,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
     def generate_digital_id_token(self):
         self.digital_id_token = uuid.uuid4()
         self.digital_id_token_expire = timezone.now() + timedelta(minutes=10)
-        self.save()
+        self.save(update_fields=["digital_id_token", "digital_id_token_expire"])
 
         return self.digital_id_token
 
@@ -1026,7 +1029,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
 
     def set_account_only(self):
         self.state = "accountonly"
-        self.save()
+        self.save(update_fields=["state"])
 
     def email_profile_to(self, to_email: str):
         message = (
@@ -1050,6 +1053,24 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
 
     def get_full_name(self):
         return self.first_name + " " + self.last_name
+
+    def get_visible_screen_name(self, field_hidden=None):
+        """The screen name, or None while the screen name field is hidden.
+
+        For anywhere members or other services see it. Admin pages show the
+        stored value whatever the setting. A caller listing many members
+        passes `field_hidden`, read once, as each read of the setting is a
+        database query.
+        """
+        if field_hidden is None:
+            field_hidden = field_mode("screenName") == HIDDEN
+        if field_hidden:
+            return None
+        return self.screen_name or None
+
+    def get_display_name(self):
+        """The screen name where there is one to show, else the full name."""
+        return self.get_visible_screen_name() or self.get_full_name()
 
     def get_short_name(self):
         return self.first_name
@@ -1117,6 +1138,7 @@ class Profile(ExportModelOperationsMixin("profile"), models.Model):
             "phone": self.phone,
             "state": self.state,
             "vehicleRegistrationPlate": self.vehicle_registration_plate,
+            "address": self.address,
             "rfid": self.rfid,
             "memberBucks": {
                 "balance": self.memberbucks_balance,
