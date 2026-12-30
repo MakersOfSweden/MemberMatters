@@ -17,6 +17,10 @@ Two conventions worth knowing before adding cases:
   bump can't quietly break one shape.
 """
 
+import hashlib
+import hmac
+import json
+import time
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
@@ -87,16 +91,40 @@ class TestGates:
         assert subscribed_member.state == "noob"
         assert not ProcessedStripeEvent.objects.exists()
 
-    def test_a_bad_signature_is_rejected_without_inviting_retries(
+    @pytest.mark.parametrize(
+        "signed_with, status_code", [("whsec_test", 200), ("whsec_old", 400)]
+    )
+    def test_only_an_event_signed_with_the_configured_secret_is_accepted(
+        self, api_client, signed_with, status_code
+    ):
+        # Signed for real, not through the stripe_event stub. A wrong secret
+        # must be a 400: with a 2xx, Stripe counts the event as delivered and
+        # the payment is lost without a trace in its dashboard.
+        payload = json.dumps(
+            build_event("invoice.paid", build_invoice(customer="cus_nobody"))
+        )
+        timestamp = int(time.time())
+        signature = hmac.new(
+            signed_with.encode(), f"{timestamp}.{payload}".encode(), hashlib.sha256
+        ).hexdigest()
+
+        response = api_client.post(
+            "/api/billing/stripe-webhook/",
+            data=payload,
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE=f"t={timestamp},v1={signature}",
+        )
+
+        assert response.status_code == status_code
+
+    def test_a_bad_signature_is_rejected_and_not_recorded(
         self, post_webhook, stripe_event, subscribed_member
     ):
-        # Deliberately 200: a non-2xx makes Stripe redeliver a forged or
-        # corrupt payload for ~3 days.
         stripe_event(exc=ValueError("bad signature"))
 
         response = post_webhook()
 
-        assert response.status_code == 200
+        assert response.status_code == 400
         assert response.data == {"error": "Error validating Stripe signature."}
         assert not ProcessedStripeEvent.objects.exists()
 

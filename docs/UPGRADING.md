@@ -86,6 +86,7 @@ If you take payments through Stripe, check the API version on your webhook endpo
 1. Create a new endpoint in version 2025-09-30.clover, as described in [Webhook endpoint API version](/docs/POST_INSTALL_STEPS.md#webhook-endpoint-api-version).
 2. Put the new endpoint's signing secret in `STRIPE_WEBHOOK_SECRET`, under Constance → Config in the Django admin.
 3. Delete the old endpoint in the Stripe dashboard. Until then Stripe sends every event to both, and the old endpoint's deliveries fail the signature check.
+4. Check that the new secret works. After the next event, such as a payment, open its delivery on the new endpoint's page in the Stripe dashboard and look at the response. If it says `Error validating Stripe signature.`, `STRIPE_WEBHOOK_SECRET` isn't the new endpoint's secret, and the portal didn't process the event. Correct the secret, then resend every event that got that response. Look at the response, not the status: 4.0 answers `200`, so Stripe shows the delivery as successful and doesn't retry it. From 5.0 on, the delivery shows as failed and Stripe retries it by itself.
 
 An endpoint's version can't be changed, which is why this takes a new endpoint with a new signing secret.
 

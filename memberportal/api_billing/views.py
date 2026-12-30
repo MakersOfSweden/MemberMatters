@@ -1505,11 +1505,21 @@ class StripeWebhook(StripeAPIView):
                 payload=request.body, sig_header=signature, secret=webhook_secret
             )
         except Exception as e:
-            # Deliberately 200: a non-2xx would make Stripe retry a forged or
-            # corrupt payload for ~3 days.
-            logger.error(e)
+            # A 400, so that a wrong STRIPE_WEBHOOK_SECRET, easily left behind
+            # when the endpoint is replaced, shows as failed deliveries in
+            # Stripe, which retries them for up to three days. Forged requests
+            # don't come from Stripe, so nothing retries those.
+            logger.error(
+                "Rejected a Stripe webhook: %s. If it came from Stripe, check that "
+                "STRIPE_WEBHOOK_SECRET is the signing secret of the webhook "
+                "endpoint in Stripe.",
+                e,
+            )
             capture_exception(e)
-            return Response({"error": "Error validating Stripe signature."})
+            return Response(
+                {"error": "Error validating Stripe signature."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         data = event["data"]
         event_type = event["type"]

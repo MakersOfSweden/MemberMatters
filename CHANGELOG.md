@@ -45,6 +45,7 @@ Read [docs/UPGRADING.md](/docs/UPGRADING.md) before upgrading. If you take payme
 - Export CSV on the members page never downloaded a file
 - Send SMS in Admin Tools was turned off for members with a phone number, and on for those without
 - Saving a profile or swiping a card at the same moment as a Stripe event could undo the billing change
+- With a wrong `STRIPE_WEBHOOK_SECRET`, Stripe showed webhook events as delivered although the portal had rejected them. They now show as failed, and Stripe retries them
 - The payment agreement at signup said "every month" for plans billed every few months
 
 ## [v4.0.0] - 2026-10-11
