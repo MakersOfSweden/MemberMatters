@@ -52,6 +52,10 @@ export default defineComponent({
     loggedIn(value) {
       // if (!value) this.$router.push({ name: 'login' });
       if (value) this.getProfile();
+      // Some features depend on who is logged in (staff keep Last Seen and
+      // Recent Swipes while they're off for members), so fetch the config
+      // again for the new user. If that fails, the old config stays.
+      this.getSiteConfig().catch(() => {});
     },
   },
   beforeCreate() {
