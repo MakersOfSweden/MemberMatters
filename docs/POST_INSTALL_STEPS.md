@@ -347,7 +347,8 @@ time() - mm_billing_integrity_last_complete_timestamp_seconds > 129600
     stats page works), but the Celery task will skip the Prometheus push and log a warning.
 
 ### Members Settings
-  * "ENABLE_LAST_SEEN_PAGE" - shows the last seen listing on members pages when enabled
+  * "ENABLE_LAST_SEEN_PAGE" - shows the Last Seen page to members when enabled. Staff always see it.
+  * "ENABLE_RECENT_SWIPES_PAGE" - shows the Recent Swipes page to members when enabled. Staff always see it.
 
 ### Door Bump API
   * "ENABLE_DOOR_BUMP_API" - Enable an API endpoint that 'bumps' (temporarily unlocks) a door for third party integration.
