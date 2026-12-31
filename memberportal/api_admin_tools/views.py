@@ -30,7 +30,7 @@ from sentry_sdk import capture_exception
 from sentry_sdk import capture_message
 
 from access import models
-from access.models import DoorLog, InterlockAccessGrant, InterlockLog
+from access.models import DoorLog, InterlockAccessGrant, InterlockLog, display_name
 from api_general.models import DashboardCard
 from api_billing.stripe_customer import update_stripe_customer_on_commit
 from api_billing.stripe_utils import (
@@ -53,6 +53,7 @@ from profile.models import (
     CancelTriggeredBy,
     User,
     UserEventLog,
+    log_event,
     welcome_email_cards,
 )
 from profile.profile_changes import (
@@ -811,6 +812,26 @@ class Interlocks(APIView):
                     member.profile.interlocks.add(interlock)
                 else:
                     member.profile.interlocks.remove(interlock)
+
+            # One entry for the interlock rather than one on every member's log.
+            log_event(
+                f"Default access to {interlock.name} "
+                f"{'turned on' if all_members_added else 'turned off'} "
+                f"by {display_name(request.user)}.",
+                "interlock",
+                data=json.dumps(
+                    {
+                        "action": (
+                            "default_access_on"
+                            if all_members_added
+                            else "default_access_off"
+                        ),
+                        "interlock": interlock.id,
+                        "by": request.user.id,
+                    }
+                ),
+                interlock=interlock,
+            )
 
         if (
             all_members_added

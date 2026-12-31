@@ -3,6 +3,8 @@ from access.models import (
     Interlock,
     InterlockAccessGrant,
     MemberbucksDevice,
+    display_name,
+    log_access_change,
     HasExternalAccessControlAPIKey,
 )
 from profile.models import Profile, User
@@ -179,6 +181,7 @@ class AuthoriseInterlock(APIView):
 
         # An existing grant is kept as it is, along with who made it and, for a
         # trainer, their role.
+        had_access = profile.interlock_grants.filter(interlock=interlock).exists()
         try:
             with transaction.atomic():
                 profile.interlocks.add(
@@ -187,7 +190,17 @@ class AuthoriseInterlock(APIView):
         except IntegrityError:
             # Another request granted the same access between add()'s check and
             # its insert (a custom through model can't ignore the duplicate).
-            pass
+            # That request logs it.
+            had_access = True
+        if not had_access:
+            log_access_change(
+                profile,
+                interlock,
+                request.user,
+                "grant",
+                f"Access to {interlock.name} granted by "
+                f"{display_name(request.user)}.",
+            )
         interlock.sync()
 
         return Response()
@@ -242,6 +255,17 @@ class RevokeInterlock(APIView):
 
         # Through the relation, so it sends m2m_changed like any access change.
         profile.interlocks.remove(interlock)
+        log_access_change(
+            profile,
+            interlock,
+            request.user,
+            "revoke",
+            f"Access to {interlock.name} revoked by {display_name(request.user)}.",
+            role=grant.role,
+            granted_by=grant.granted_by_id,
+            granted_by_name=grant.granted_by_name,
+            granted_date=grant.granted_date.isoformat() if grant.granted_date else None,
+        )
         interlock.sync()
 
         return Response()
@@ -267,11 +291,22 @@ class AssignInterlockTrainer(APIView):
                 "role": InterlockAccessGrant.ROLE_TRAINER,
             },
         )
+        previous_role = None if created else grant.role
         if grant.role != InterlockAccessGrant.ROLE_TRAINER:
             # Only the role changes: who first gave them access, and when, is
             # training history worth keeping.
             grant.role = InterlockAccessGrant.ROLE_TRAINER
             grant.save(update_fields=["role"])
+        if previous_role != InterlockAccessGrant.ROLE_TRAINER:
+            log_access_change(
+                profile,
+                interlock,
+                request.user,
+                "make_trainer",
+                f"Made a trainer on {interlock.name} by "
+                f"{display_name(request.user)}.",
+                previous_role=previous_role,
+            )
 
         interlock.sync()
         return Response()
@@ -289,11 +324,20 @@ class RevokeInterlockTrainer(APIView):
         profile = get_object_or_404(Profile, user_id=user_id)
         interlock = get_object_or_404(Interlock, pk=interlock_id)
 
-        InterlockAccessGrant.objects.filter(
+        demoted = InterlockAccessGrant.objects.filter(
             profile=profile,
             interlock=interlock,
             role=InterlockAccessGrant.ROLE_TRAINER,
         ).update(role=InterlockAccessGrant.ROLE_USER)
+        if demoted:
+            log_access_change(
+                profile,
+                interlock,
+                request.user,
+                "remove_trainer",
+                f"Removed as a trainer on {interlock.name} by "
+                f"{display_name(request.user)}; keeps access.",
+            )
 
         return Response()
 

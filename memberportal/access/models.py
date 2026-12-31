@@ -1,3 +1,4 @@
+import json
 import logging
 from services.discord import (
     post_door_swipe_to_discord,
@@ -10,7 +11,7 @@ from services.slack import (
     post_interlock_swipe_to_slack,
 )
 from services import sms
-from profile.models import Profile, log_event
+from profile.models import Profile, UserEventLog, log_event
 from profile.rfid import rfid_format_error, rfid_format_rules
 from memberbucks.models import MemberBucks
 from django.db import models
@@ -587,6 +588,31 @@ class InterlockLog(ExportModelOperationsMixin("interlock-log"), models.Model):
             return True
 
 
+def display_name(user):
+    """A user's full name, or their email if they have no Profile (as a
+    superuser made with createsuperuser doesn't)."""
+    profile = getattr(user, "profile", None)
+    return profile.get_full_name() if profile else user.email
+
+
+def log_access_change(profile, interlock, actor, action, description, **details):
+    """Record a change to who may use an interlock on the member's event log.
+
+    The entry is linked to the interlock too, so its whole history can be read
+    back. Grants are training history, and a revoke deletes its grant row, so
+    this is the only lasting record of it.
+    """
+    UserEventLog.objects.create(
+        user=profile.user,
+        description=description,
+        logtype="interlock",
+        interlock=interlock,
+        data=json.dumps(
+            {"action": action, "interlock": interlock.id, "by": actor.id, **details}
+        ),
+    )
+
+
 class InterlockAccessGrant(
     ExportModelOperationsMixin("interlock-access-grant"), models.Model
 ):
@@ -670,9 +696,7 @@ class InterlockAccessGrant(
     def granted_by_name(self):
         if self.granted_by is None:
             return None
-        # A superuser made with createsuperuser has no Profile.
-        profile = getattr(self.granted_by, "profile", None)
-        return profile.get_full_name() if profile else self.granted_by.email
+        return display_name(self.granted_by)
 
     def __str__(self):
         granter = self.granted_by.email if self.granted_by else "system"
