@@ -99,8 +99,11 @@ def outbox(monkeypatch):
 
     Note that this is NOT redundant with the network guard: POSTMARK_API_KEY
     defaults to the placeholder "PLEASE_CHANGE_ME", which is truthy, so
-    send_single_email() takes the Postmark branch on a default install rather
-    than the "not configured" branch.
+    send_single_email() sends through Postmark on a default install rather
+    than taking the "not configured" branch.
+
+    Patched at the Postmark client inside the email backend, so building the
+    message and choosing the backend stay real.
 
     Returns the list of send() kwargs, in send order — Subject, To, HtmlBody,
     From, ReplyTo.
@@ -116,7 +119,9 @@ def outbox(monkeypatch):
         def __init__(self, *args, **kwargs):
             self.emails = _RecordingEmails()
 
-    monkeypatch.setattr("services.emails.PostmarkClient", _RecordingPostmarkClient)
+    monkeypatch.setattr(
+        "services.email_backends.PostmarkClient", _RecordingPostmarkClient
+    )
     return sent
 
 
@@ -150,6 +155,84 @@ def sms_outbox(monkeypatch):
 
     monkeypatch.setattr(sms.SMS, "_send", recording_send)
     return sent
+
+
+@pytest.fixture
+def smtp_server(monkeypatch):
+    """Stand in for the SMTP server behind Django's SMTP backend.
+
+    Patched at ``smtplib.SMTP`` and ``smtplib.SMTP_SSL`` — the transport — so
+    Django's backend, including how it encodes and addresses each message,
+    stays real.
+
+    Not autouse: email goes through Postmark unless a test chooses SMTP, and
+    one that does without this fixture trips `_no_network` instead.
+
+    ``.connections`` records each connection as a dict of host, port, timeout,
+    ssl, starttls and login. ``.sent`` records each email as a namespace of
+    ``envelope_to`` (the addresses the server was asked to deliver to) and
+    ``message`` (the parsed email). Set ``.refuse`` to refuse every recipient, or
+    ``.unreachable`` to refuse the connection itself.
+    """
+    import email
+    import email.policy
+    import smtplib
+    from email.utils import parseaddr
+    from types import SimpleNamespace
+
+    from django.core.mail.backends import smtp
+
+    server = SimpleNamespace(connections=[], sent=[], refuse=False, unreachable=False)
+
+    class _Connection:
+        ssl = False
+
+        def __init__(self, host, port, local_hostname=None, timeout=None, **kwargs):
+            if server.unreachable:
+                raise ConnectionRefusedError(f"{host}:{port} refused the connection")
+            self.record = {
+                "host": host,
+                "port": port,
+                "timeout": timeout,
+                "ssl": self.ssl,
+                "starttls": False,
+                "login": None,
+            }
+            server.connections.append(self.record)
+
+        def starttls(self, context=None):
+            self.record["starttls"] = True
+
+        def login(self, user, password):
+            self.record["login"] = (user, password)
+
+        def sendmail(self, from_addr, to_addrs, msg):
+            if server.refuse:
+                raise smtplib.SMTPRecipientsRefused(
+                    {address: (550, b"5.1.1 No such user") for address in to_addrs}
+                )
+            server.sent.append(
+                SimpleNamespace(
+                    # What smtplib gives the server: the bare address.
+                    envelope_to=[parseaddr(address)[1] for address in to_addrs],
+                    message=email.message_from_bytes(msg, policy=email.policy.default),
+                )
+            )
+
+        def quit(self):
+            pass
+
+        def close(self):
+            pass
+
+    class _SSLConnection(_Connection):
+        ssl = True
+
+    monkeypatch.setattr(smtplib, "SMTP", _Connection)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _SSLConnection)
+    # The backend names its own host to the server; don't look it up.
+    monkeypatch.setattr(smtp.DNS_NAME, "_fqdn", "testserver", raising=False)
+    return server
 
 
 @pytest.fixture
