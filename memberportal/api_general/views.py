@@ -66,7 +66,9 @@ class GetConfig(APIView):
     permission_classes = (permissions.AllowAny,)
 
     def get(self, request):
-        user_is_admin = request.user.is_authenticated and request.user.is_admin
+        # The same check as IsAdminUser, which lets staff into the Last Seen and
+        # Recent Swipes APIs while those pages are switched off for members.
+        user_is_staff = request.user.is_authenticated and request.user.is_staff
         rfid_numeric_only, rfid_max_length = rfid_format_rules()
         features = {
             "memberbucks_topup_options": json.loads(
@@ -115,8 +117,8 @@ class GetConfig(APIView):
                 "footer": config.SMS_FOOTER,
             },
             "enableStatsPage": config.ENABLE_STATS_PAGE,
-            "enableLastSeenPage": config.ENABLE_LAST_SEEN_PAGE or user_is_admin,
-            "enableRecentSwipesPage": config.ENABLE_RECENT_SWIPES_PAGE or user_is_admin,
+            "enableLastSeenPage": config.ENABLE_LAST_SEEN_PAGE or user_is_staff,
+            "enableRecentSwipesPage": config.ENABLE_RECENT_SWIPES_PAGE or user_is_staff,
             "enableReportIssue": config.ENABLE_REPORT_ISSUE,
             "enableMembershipStatusCard": config.ENABLE_MEMBERSHIP_STATUS_CARD,
             "enableInvoiceBilling": config.ENABLE_INVOICE_BILLING,
