@@ -190,7 +190,8 @@
   new password goes through `AUTH_PASSWORD_VALIDATORS`, and the form lists the
   rules a rejected one breaks, with the same error keys as signup.
 - **Configurability**: new toggles to hide/disable features — recent-swipes page,
-  last-seen page, report-issue card, member-entered access cards. The profile
+  last-seen page (staff keep both pages while they're off for members),
+  report-issue card, member-entered access cards. The profile
   field settings are described under Member profile fields.
 - **UX polish**: responsive dashboard/quick-card grids, mobile-friendly metrics
   charts, profile form switched from auto-save to explicit submit, per-route
