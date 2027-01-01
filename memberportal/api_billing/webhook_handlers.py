@@ -361,15 +361,9 @@ def handle_invoice_paid(ctx):
         )
 
         with member_email_translation(profile.user):
-            paid_subject = gettext(
-                "Your payment was received — additional steps needed"
+            paid_subject, paid_message = steps_outstanding_copy(
+                profile.can_signup()["requiredSteps"]
             )
-            paid_message = gettext(
-                "Thanks for making a membership payment using our online payment "
-                "system. Your access isn't enabled yet because you still need to "
-                "complete your induction. Please log in to %(site_url)s and finish "
-                "the induction step to activate your membership."
-            ) % {"site_url": config.SITE_URL}
         # Capture at decision time — state may shift before on_commit fires.
         notify_admin = profile.state != "noob"
 
@@ -404,6 +398,52 @@ def handle_invoice_paid(ctx):
                     capture_exception(e)
 
         transaction.on_commit(_on_commit_paid_no_activate)
+
+
+def steps_outstanding_copy(required_steps):
+    """Returns (subject, message) for a payment that landed while signup steps
+    are still outstanding, naming each step the member has left, in signup
+    order. Call it inside member_email_translation.
+
+    An access card is either entered by the member during signup or handed
+    out by an admin (MEMBER_CAN_ENTER_ACCESS_CARD), and the member is told
+    which. A step with no sentence of its own, such as "subscription", which
+    this payment has just settled, is left out.
+    """
+    if config.MEMBER_CAN_ENTER_ACCESS_CARD:
+        access_card = gettext("You still need to add your access card number.")
+    else:
+        access_card = gettext(
+            "You still need an access card: please contact us to organise a "
+            "time to finalise your membership."
+        )
+    step_sentences = {
+        "termsAcceptance": gettext(
+            "You still need to accept the terms and conditions."
+        ),
+        "induction": gettext("You still need to complete your induction."),
+        "accessCard": access_card,
+    }
+
+    sentences = [
+        gettext(
+            "Thanks for making a membership payment using our online payment "
+            "system. Your access isn't enabled yet."
+        )
+    ]
+    sentences += [
+        sentence for step, sentence in step_sentences.items() if step in required_steps
+    ]
+    sentences.append(
+        gettext(
+            "Log in to %(site_url)s to see what's left before your membership "
+            "starts."
+        )
+        % {"site_url": config.SITE_URL}
+    )
+
+    subject = gettext("Your payment was received — additional steps needed")
+    return subject, " ".join(sentences)
 
 
 def payment_failed_copy(profile, invoice_data, now=None):

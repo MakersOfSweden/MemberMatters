@@ -503,6 +503,92 @@ class TestInvoicePaidActivates:
         assert "Action Required: Verify returning member" not in sent
 
 
+ONE_TERMS_CARD = (
+    '[{"icon": "mdi-file", "title": "Rules", "body_html": "<p>Be nice</p>"}]'
+)
+
+
+class TestPaidButStepsOutstandingCopy:
+    """The email a member gets when a payment lands but a signup step is
+    still outstanding. It names the steps they actually have left, rather
+    than always sending them to an induction they may not need."""
+
+    @pytest.fixture
+    def outstanding_email(
+        self,
+        post_webhook,
+        stripe_event,
+        subscribed_member,
+        outbox,
+        django_capture_on_commit_callbacks,
+    ):
+        def send():
+            stripe_event(event=build_event("invoice.paid", build_invoice()))
+            with django_capture_on_commit_callbacks(execute=True):
+                post_webhook()
+            subscribed_member.refresh_from_db()
+            assert subscribed_member.state == "noob"
+            [email] = [
+                message
+                for message in outbox
+                if message["Subject"]
+                == "Your payment was received — additional steps needed"
+            ]
+            return email["HtmlBody"]
+
+        return send
+
+    @only(MOODLE_INDUCTION_ENABLED=True)
+    def test_an_outstanding_induction_is_named(self, outstanding_email):
+        body = outstanding_email()
+
+        assert "complete your induction" in body
+        assert "access card" not in body
+        assert "terms and conditions" not in body
+
+    @only(REQUIRE_ACCESS_CARD=True, MEMBER_CAN_ENTER_ACCESS_CARD=False)
+    def test_a_card_an_admin_hands_out_tells_the_member_to_get_in_touch(
+        self, outstanding_email
+    ):
+        body = outstanding_email()
+
+        assert "access card" in body
+        assert "contact us to organise a time to finalise your membership" in body
+        assert "induction" not in body
+
+    @only(REQUIRE_ACCESS_CARD=True, MEMBER_CAN_ENTER_ACCESS_CARD=True)
+    def test_a_card_the_member_enters_themselves_asks_them_to_add_it(
+        self, outstanding_email
+    ):
+        body = outstanding_email()
+
+        assert "add your access card number" in body
+        assert "contact us" not in body
+        assert "induction" not in body
+
+    @only(TERMS_ACCEPTANCE_CARDS=ONE_TERMS_CARD)
+    def test_unaccepted_terms_are_named(self, outstanding_email):
+        body = outstanding_email()
+
+        assert "accept the terms and conditions" in body
+        assert "induction" not in body
+
+    @only(
+        TERMS_ACCEPTANCE_CARDS=ONE_TERMS_CARD,
+        MOODLE_INDUCTION_ENABLED=True,
+        REQUIRE_ACCESS_CARD=True,
+        MEMBER_CAN_ENTER_ACCESS_CARD=True,
+    )
+    def test_every_outstanding_step_is_named_in_signup_order(self, outstanding_email):
+        body = outstanding_email()
+
+        terms = body.index("accept the terms and conditions")
+        induction = body.index("complete your induction")
+        card = body.index("add your access card number")
+        assert terms < induction < card
+        assert body.count("Log in to") == 1
+
+
 class TestStateLockHold:
     @only()
     def test_a_locked_member_is_held_and_the_admin_is_told(

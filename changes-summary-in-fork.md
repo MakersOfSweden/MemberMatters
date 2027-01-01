@@ -50,6 +50,9 @@
   shared search, a list/card view toggle (remembered per device), CSV and
   email-list export on both, and per-step filters on Signup Progress (e.g. copy
   the emails of everyone who has paid but not been inducted).
+- When a member pays before finishing signup, the payment email names each
+  step they still owe (terms, induction, access card) instead of always
+  asking for the induction.
 
 ## Admin ManageMember overhaul
 

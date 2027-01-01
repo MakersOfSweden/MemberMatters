@@ -162,17 +162,40 @@ msgid "Your payment was received — additional steps needed"
 msgstr "Vi har tagit emot din betalning – fler steg krävs"
 
 #: api_billing/webhook_handlers.py
-#, python-format
+msgid "You still need to add your access card number."
+msgstr "Du behöver fortfarande lägga till ditt nyckelkortsnummer."
+
+#: api_billing/webhook_handlers.py
+msgid ""
+"You still need an access card: please contact us to organise a time to "
+"finalise your membership."
+msgstr ""
+"Du behöver fortfarande ett nyckelkort: kontakta oss för att hitta en tid att "
+"färdigställa ditt medlemskap."
+
+#: api_billing/webhook_handlers.py
+msgid "You still need to accept the terms and conditions."
+msgstr "Du behöver fortfarande godkänna villkoren."
+
+#: api_billing/webhook_handlers.py
+msgid "You still need to complete your induction."
+msgstr "Du behöver fortfarande genomföra din introduktion."
+
+#: api_billing/webhook_handlers.py
 msgid ""
 "Thanks for making a membership payment using our online payment system. Your "
-"access isn't enabled yet because you still need to complete your induction. "
-"Please log in to %(site_url)s and finish the induction step to activate your "
-"membership."
+"access isn't enabled yet."
 msgstr ""
 "Tack för din medlemsbetalning via vårt betalningssystem på nätet. Din "
-"åtkomst är inte aktiverad ännu eftersom du fortfarande behöver genomföra din "
-"introduktion. Logga in på %(site_url)s och slutför introduktionssteget för "
-"att aktivera ditt medlemskap."
+"åtkomst är inte aktiverad ännu."
+
+#: api_billing/webhook_handlers.py
+#, python-format
+msgid ""
+"Log in to %(site_url)s to see what's left before your membership starts."
+msgstr ""
+"Logga in på %(site_url)s för att se vad som återstår innan ditt medlemskap "
+"börjar."
 
 #: api_billing/webhook_handlers.py
 #, python-format
