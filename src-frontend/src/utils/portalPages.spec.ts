@@ -48,6 +48,20 @@ describe('portalPages', () => {
     expect(portalPages(config, {}).map((p) => p.name)).toEqual(['profile']);
   });
 
+  it('leaves out pages that need a permission most members lack', () => {
+    const config = [
+      page('memberTools', {
+        to: undefined,
+        children: [
+          page('manageInterlocks', { permission: 'interlockTrainer' }),
+          page('stats'),
+        ],
+      }),
+    ];
+
+    expect(portalPages(config, {}).map((p) => p.name)).toEqual(['stats']);
+  });
+
   it('keeps a page with parameters only when they all have defaults, and passes them', () => {
     const config = [
       page('memberbucks', {

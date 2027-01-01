@@ -80,7 +80,7 @@
             :key="interlock.name"
             @click="
               interlock.access
-                ? revoke('interlock', memberId, interlock.id)
+                ? revokeInterlock(interlock)
                 : authorise('interlock', memberId, interlock.id)
             "
           >
@@ -103,15 +103,24 @@
                 <q-item-label lines="1">
                   {{ interlock.name }}
                 </q-item-label>
+                <q-item-label v-if="interlock.description" caption>
+                  <linkified-text :text="interlock.description" />
+                </q-item-label>
                 <q-item-label v-if="interlock.locked_out === true" caption>
                   {{ $t('access.maintenance') }}
-                  <div v-if="door.access === true">
+                  <div v-if="interlock.access === true">
                     ({{ $t('access.authorised') }})
                   </div>
                   <div v-else>({{ $t('access.unauthorised') }})</div>
                 </q-item-label>
                 <q-item-label v-else-if="interlock.access === true" caption>
-                  {{ $t('access.authorised') }}
+                  <q-badge
+                    v-if="interlock.role === 'trainer'"
+                    color="blue"
+                    class="q-mr-xs"
+                    >{{ $t('access.roleTrainer') }}</q-badge
+                  >
+                  {{ grantText(interlock) }}
                 </q-item-label>
                 <q-item-label v-else caption>
                   {{ $t('access.unauthorised') }}
@@ -129,11 +138,14 @@
 <script>
 import { mapActions, mapGetters } from 'vuex';
 import RefreshDataDialog from '@components/RefreshDataDialog.vue';
+import LinkifiedText from '@components/LinkifiedText.vue';
 import icons from '@icons';
+import { formatDate } from '@mixins/formatMixin';
+import { grantCaption } from '../utils/interlockAccess';
 
 export default {
   name: 'AccessList',
-  components: { RefreshDataDialog },
+  components: { LinkifiedText, RefreshDataDialog },
   props: {
     memberId: {
       type: Number,
@@ -181,6 +193,12 @@ export default {
   },
   methods: {
     ...mapActions('profile', ['getAccess']),
+    grantText(interlock) {
+      const { key, params } = grantCaption(interlock, (date) =>
+        formatDate(date, false)
+      );
+      return this.$t(key, params);
+    },
     /**
      * this method returns a specific user's access permissions
      */
@@ -213,6 +231,23 @@ export default {
           });
           throw error;
         });
+    },
+    revokeInterlock(interlock) {
+      if (!this.memberId) return;
+      if (interlock.role !== 'trainer')
+        return this.revoke('interlock', this.memberId, interlock.id);
+      // Revoking a trainer's access also ends their trainer role, so ask.
+      this.$q
+        .dialog({
+          title: this.$t('access.confirmRevokeTrainerAccessTitle'),
+          message: this.$t('access.confirmRevokeTrainerAccessMessage', {
+            interlock: interlock.name,
+          }),
+          persistent: true,
+          ok: { label: this.$t('button.ok'), color: 'negative' },
+          cancel: { label: this.$t('button.cancel'), flat: true },
+        })
+        .onOk(() => this.revoke('interlock', this.memberId, interlock.id));
     },
     revoke(type, memberId, deviceId) {
       if (!this.memberId) return;

@@ -144,6 +144,7 @@ import { Platform } from 'quasar';
 import icons from '../icons';
 import MainMenu from '../pages/pageAndRouteConfig';
 import mainMixin from '../mixins/mainMixin';
+import { hasPagePermission } from '../utils/pagePermission';
 import defaultBackground from '../assets/img/menu-bg/menu-bg.jpg';
 
 // Vue.use(Transitions);
@@ -208,6 +209,9 @@ export default defineComponent({
           displayLink = false;
         if (this.$q.platform.is.electron && !link.kiosk) displayLink = false;
         if (link.admin && !this.profile?.permissions?.staff) {
+          displayLink = false;
+        }
+        if (!hasPagePermission(this.profile, link.permission)) {
           displayLink = false;
         }
 

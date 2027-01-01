@@ -22,6 +22,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
             kiosk: child.kiosk,
             backButton: child.backButton,
             allowedStates: child.allowedStates,
+            permission: child.permission,
             bgGradient: child.bgGradient,
           },
         });
@@ -42,6 +43,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
           kiosk: menuItem.kiosk,
           backButton: menuItem.backButton,
           allowedStates: menuItem.allowedStates,
+          permission: menuItem.permission,
           bgGradient: menuItem.bgGradient,
         },
       };
@@ -62,6 +64,7 @@ const menuRoutes: RouteRecordRaw[] = mainMenu.map(
         kiosk: menuItem.kiosk,
         backButton: menuItem.backButton,
         allowedStates: menuItem.allowedStates,
+        permission: menuItem.permission,
         bgGradient: menuItem.bgGradient,
       },
     };

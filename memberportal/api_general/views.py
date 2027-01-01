@@ -39,6 +39,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .models import Kiosk, SiteSession, EmailVerificationToken, DashboardCard
+from access.models import InterlockAccessGrant
 from services.discord import post_kiosk_swipe_to_discord
 from services.slack import post_kiosk_swipe_to_slack
 from services.captcha import verify_captcha, captcha_enabled
@@ -130,9 +131,14 @@ class GetConfig(APIView):
             "captchaSiteKey": config.CAPTCHA_SITE_KEY,
         }
 
-        with open("../package.json") as f:
-            package = json.load(f)
-            version = package.get("version")
+        # Every flag and key above rides on this response, so an unreadable
+        # version must not fail it.
+        try:
+            with open("../package.json") as f:
+                version = json.load(f).get("version")
+        except (OSError, ValueError):
+            logger.warning("Could not read the app version from ../package.json")
+            version = "unknown"
 
         try:
             webcam_links = json.loads(config.WEBCAM_PAGE_URLS)
@@ -539,7 +545,12 @@ class ProfileDetail(generics.GenericAPIView):
                 "subscriptionState": p.subscription_status,
                 "billingMethod": p.billing_method,
             },
-            "permissions": {"staff": user.is_staff},
+            "permissions": {
+                "staff": user.is_staff,
+                "interlockTrainer": InterlockAccessGrant.trainer_grants_for(
+                    user
+                ).exists(),
+            },
         }
 
         # A member only sees the fields that aren't hidden, even where data
